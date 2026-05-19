@@ -1,0 +1,659 @@
+\documentclass[lettersize,journal]{IEEEtran}
+\usepackage[hidelinks]{hyperref}
+\usepackage{amsmath,amsfonts}
+\usepackage{algorithmic}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{amssymb}
+\usepackage[capitalise]{cleveref}
+\usepackage{float}
+\usepackage{makecell}
+\usepackage{xcolor}
+\usepackage{mathtools}
+\usepackage[caption=false,font=normalsize,labelfont=sf,textfont=sf]{subfig}
+\usepackage{textcomp}
+\usepackage{stfloats}
+\usepackage{url}
+\usepackage{verbatim}
+\usepackage{graphicx}
+\usepackage{cite}
+
+\usepackage{siunitx}
+\sisetup{
+  per-mode=symbol,
+  separate-uncertainty=true,
+  detect-all=true
+}
+
+
+\DeclareRobustCommand{\juncheng}[1]{{\textcolor{olive}{#1}}} %Juncheng
+\DeclareRobustCommand{\hao}[1]{{\textcolor{red}{#1}}} %Dr. Su
+\DeclareRobustCommand{\weibo}[1]{{\textcolor{cyan}{#1}}} %Weibo
+\DeclareRobustCommand{\change}[1]{{\textcolor{black}{#1}}} %Juncheng
+\DeclareRobustCommand{\doublethink}[1]{{\textcolor{pink}{#1}}} %Juncheng
+
+\hyphenation{op-tical net-works semi-conduc-tor IEEE-Xplore}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\usepackage{balance}
+\begin{document}
+\title{PositiveAssist: Energy-Gated Control for Positive Power Assistance of Exoskeleton in Walking, Running, and Stair Climbing}  
+%PositiveAssist: Energy-Gated Control for Versatile Exoskeleton Assistance in Walking, Running, and Stair Climbing
+\author{Juncheng Zhou,   
+        Weibo Gao,
+        Jin Sen Huang, Kurt Lin, Wanqi Wu,
+        Hao Su$^\dagger$,~\IEEEmembership{IEEE Senior Member}
+\thanks{This work was supported in part by NSF CPS 2344956, GCR 2524088, CAREER 1944655 and NIH 1R01EB035404-01. 
+All authors are with Lab of Biomechatronics and Intelligent Robotics, Department of Biomedical Engineering, New York University, New York, NY 11201, USA. H. S. is also with the Department of Computer Science at Courant Institute School of Mathematics, Computing, and Data Science. This study was approved by the NYU Institutional Review Board (Protocol IRB-FY2025-10361). $^*$Corresponding author: hao.su@nyu.edu. ChatGPT was used during the preparation of this manuscript to refine the writing after the authors completed the initial
+draft.}}
+% \markboth{Journal of \LaTeX\ Class Files,~Vol.~18, No.~9, September~2020}%
+% {How to Use the IEEEtran \LaTeX \ Templates}
+
+\maketitle
+
+\begin{abstract}
+Assistance timing is a critical factor in exoskeleton control.  \change{This paper introduces the Energy-Gated Controller (EGC), which uses only two thigh-mounted inertial measurement units (IMUs) to estimate hip kinematics and predicted mechanical power so that assistive torque is delivered primarily during positive work phases.}  \change{Our proposed method combines a power-based gating mechanism with a biomechanics-informed torque synthesis strategy that reconstructs extension assistance from a delayed flexion profile, without gait-phase detection or task-specific mode switching.} \change{Experimental results from six participants $(n = 6)$ show that, using a single fixed parameter set selected \emph{a priori}, over $97.8\% \pm 1.2\%$ of delivered mechanical power remained positive during walking and above $94.8\% \pm 1.6\%$ during running, across $0.75$-$3.5~\mathrm{m/s}$ without parameter retuning.} \change{Under the same fixed parameters, the controller was further tested in five overground non-periodic locomotion tasks and showed smooth assistance during the tested gait transitions, indicating potential for real-world deployment.}
+\end{abstract}
+
+% Providing robust and effective assistance from lower limb exoskeletons across a wide range of dynamic gaits, from walking to running and stair climbing, remains challenging. This paper introduces an Energy-Gated Controller (EGC) framework for lower limb exoskeleton assistance. The EGC operates robustly using only angle and angular velocity, from IMU sensors. \hao{the goal is to deliver positive power? if yes, than make it clear}. Its core mechanism employs a two-module process. First, energy gate enables torque delivery only when predicted positive power exceeds a threshold, suppressing unhelpful negative work; Second, Torque Synthesis reconstructs a full-cycle torque profile using a phase-delayed, sign-inverted flexion torque replica, ensuring biologically plausible timing with low complexity. We implemented the EGC on a compact hip exoskeleton and comprehensively validated it on six healthy adults. With a single, fixed parameter set, the controller demonstrated robust operation without retuning across speeds of 0.75–3.5 m/s. Our results show that over 97\% of the delivered mechanical power was positive during walking, remaining above 89.7\% even at fast running speeds. This fixed parameter set also seamlessly managed overground gait transitions without oscillation or torque inversion. Furthermore, a head-to-head comparison with a representative delayed-feedback controller showed EGC significantly increased the positive-power ratio while substantially reducing negative-power lobes. These findings establish EGC as a intuitive, sensing-light, and energy-efficient , providing  effective hip assistance across diverse gaits and tasks with clear potential for broader lower limb exoskeleton applications.
+
+\begin{IEEEkeywords}
+Wearable robotics, energy-gated control.
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+
+
+\IEEEPARstart{A}{ctive} lower-limb exoskeletons have demonstrated benefits in rehabilitation~\cite{ding2018humanloop, maggioni2023aan} and mobility assistance~\cite{lim2025ultralightweight,yu2020quasi}. By delivering joint torque during locomotion, these devices can provide meaningful mechanical assistance~\cite{sugar2016hesa,murray2014assistive}. However, achieving timely and non-resistive assistance remains challenging under \change{widely varying} locomotor conditions~\cite{baud2021review}. 
+Across both rhythmic (steady-state) and non-rhythmic (transitional) motions \change{and across users}, the coordination between human motion and exoskeleton actuation becomes difficult to maintain~\cite{siviy2023opportunities}.
+\change{In such situations, exoskeleton-induced resistance and negative mechanical work} are associated with reduced comfort and user acceptance~\cite{rodriguezjorge2025biomechanics}. 
+
+
+
+A broad class of lower-limb exoskeleton controllers \change{generate} assistive torque based on kinematic signals that reflect the rhythmic structure of human gait.
+\change{Finite State Machine (FSM)-based} methods segment gait events and apply phase-specific assistance \cite{jang2015gait}, while oscillator-based methods track continuous gait cycles to schedule assistance \cite{seo2015adaptive}. 
+These approaches are well suited for cyclic locomotion when gait patterns remain consistent. \change{Delayed output feedback control (DOFC) generates} assistance by feeding back joint kinematics through a fixed phase delay and \change{can support non-cyclic movements} \cite{lim2019TRO}. The delay denotes a temporal offset between measured joint kinematics and the resulting assistive torque command, used to align assistance with biomechanically meaningful phases of motion while compensating for perception actuation latency. However, operation across different speeds or locomotion modes typically requires task-specific or speed-specific parameter tuning \cite{lim2023RALparametric}, which increases manual configuration and limits deployment simplicity. 
+
+
+% \hao{smasung is not cyclic controller, you need to clarify this, also what is self-feedback? either delete it or explain it}
+
+Another broad class of approaches seeks to adapt assistance across activities and subjects through optimization or learning.
+\change{Human-in-the-loop methods tune control parameters based on physiological measurements to individualize assistance \cite{ding2018humanloop}, but depend on specialized sensing equipment. Recent learning-based methods train policies in simulation and have shown promising cross-condition adaptability \cite{luo2024experiment, zhou2025simulation, park2026learning, kim2025deep}, but rely on deep neural networks for real-time inference.}
+
+
+
+In collaborative robotic arms, interaction is commonly regulated through power-limiting and force-limiting mechanisms that enforce bounded or unidirectional energy exchange \cite{aivaliotis2019power,dietrich2017passive}.
+These strategies guarantee safe physical interaction by preventing the robot from injecting harmful mechanical energy, effectively acting as energy-based safety filters during human-robot interaction.
+In these systems, however, human motion is not part of the control objective, and power regulation is used solely as a safety constraint rather than as a means of shaping task-level assistance. 
+
+Inspired by the principle of energy consistency underlying the safety considerations in collaborative arms \cite{aivaliotis2019power}, but extending beyond their original scope, we propose the Energy-Gated Controller (EGC), a method that regulates exoskeleton assistance based on joint-level mechanical power so that positive assistive torque is delivered only during phases of positive joint work. \change{Using two IMUs as inputs and a small set of physically interpretable parameters, EGC operates across tasks, gait transitions, and subjects without parameter retuning.}
+
+
+
+\begin{figure*}[!tb]
+    \centering
+    \includegraphics[width=1\textwidth]{Figure/review_figure1.pdf} 
+
+
+\caption{
+\change{Overview of the proposed Energy-Gated Controller (EGC).
+(a) System-level control pipeline. Using IMU signals as inputs$^{*}$, EGC estimates hip kinematics and processes joint mechanical power to coordinate two modules. Module~1 (Energy Gate) enables actuation only during positive-work intervals, while Module~2 (Torque Synthesis) reconstructs full-cycle assistance from a delayed and scaled flexion profile. Five physically interpretable parameters are selected \emph{a priori} and fixed across all subjects and tasks in this study.
+(b) Experimental hip-exoskeleton platform. A compact hip exoskeleton supports real-time implementation for continuous walking, running, and stair climbing without parameter retuning \cite{yan2025compact}.
+$^{*}$IMU inputs are sagittal-plane thigh angles and angular velocities.}
+}
+
+\label{fig:egc_framework}
+
+\end{figure*}
+
+\change{The contribution of this paper is a control method that achieves predominantly positive assistive mechanical power by regulating assistance directly using joint-level mechanical power rather than predefined gait phases or task modes. By treating mechanical power as a controlled variable instead of a secondary outcome of torque scheduling, the method promotes non-resistive interaction across locomotion conditions.} \change{Energy-Gated Controller uses a two-module architecture: Module~1 (Energy Gate) permits torque only during predicted positive-power phases, and Module~2 (Torque Synthesis) reconstructs full-cycle assistance from a delayed and scaled flexion component.} \change{EGC operates without explicit gait-phase detection in real-time control, activity recognition, or manual parameter tuning, using only a small set of physically interpretable parameters.}
+
+
+%\change{The remainder of this paper is organized as follows. Section II presents the proposed assistive control algorithm, including the energy-gating mechanism and the biomechanics-informed torque synthesis module. Section III describes the experimental setup and evaluates the controller under both periodic and non-periodic locomotion scenarios. Section IV discusses the underlying biomechanical mechanisms and limitations of the proposed approach. Finally, Section V concludes the paper.}
+
+
+% Module 1, the energy gate, acts as a physical filter that suppresses negative mechanical work by permitting torque actuation only when the joint power is positive.  Module 2,
+% the biomechanics-informed torque synthesis, constructs a con
+% tinuous, full-cycle torque profile by leveraging the anti-phase
+% coordination of hip flexion/extension, generating biologically
+% plausible timing with minimal computational complexity. 
+
+
+\begin{table}[t]
+\caption{Comparison of representative lower-limb exoskeleton control paradigms.}
+\label{tab:control_paradigm}
+\centering
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{|
+>{\raggedright\arraybackslash}m{0.27\columnwidth}
+| >{\centering\arraybackslash}m{0.2\columnwidth}
+| >{\centering\arraybackslash}m{0.2\columnwidth}
+| >{\centering\arraybackslash}m{0.2\columnwidth}
+|}
+\hline
+\textbf{Method}
+&
+\makecell[c]{\textbf{Gait phase}\\\textbf{detection}}
+&
+\makecell[c]{\textbf{Parameter}\\\textbf{tuning}}
+&
+\change{\makecell[c]{\textbf{Power-based}\\\textbf{regulation}}}
+\\
+\hline
+FSM \cite{jang2015gait,seo2015adaptive}
+& Yes & Yes & \change{No} \\
+\hline
+DOFC \cite{lim2019TRO,lim2023RALparametric}
+& No & Often & \change{No} \\
+\hline
+Optimization \cite{ding2018humanloop}
+& No & Yes & \change{No} \\
+\hline
+\change{Learning \cite{luo2024experiment, zhou2025simulation, park2026learning, kim2025deep}}
+& No & No & \change{No} \\
+\hline
+\textbf{Proposed (EGC)}
+& \textbf{No} & \textbf{No} & \change{\textbf{Yes}} \\
+\hline
+\end{tabular}
+
+\end{table}
+
+
+
+
+% \hao{i think you only have one contribution/method in this paper. simple, efficient are features of this method, not contribution. }
+% The contributions of this paper are listed below. First, we propose an energy-gated exoskeleton control principle that conditions actuation directly on predicted joint power flow. Unlike passivity- \hao{cite} or safety-oriented \hao{cite} power limiting, which constrains interaction forces independently of human intent, the proposed Energy-Gated Controller conditions assistance directly on predicted joint-level mechanical power, thereby shaping the assistive torque profile itself rather than merely bounding it \hao{add one more sentence to elaborate what you mean here}. Second, we introduce a simple two-module control architecture that decouples assistance timing from torque generation, combining an energy gate with a biomechanics-informed torque synthesis mechanism to produce a continuous full-cycle assistive profile without predefined gait templates or mode switching. Third, the proposed method is simple, computationally efficient, and versatile by construction, relying only on low-dimensional kinematic inputs and a small set of fixed, physically interpretable parameters, enabling real-time deployment across walking, running, stair climbing, and transient locomotion without task- or speed-specific retuning.
+
+
+\section{Algorithm of Assistive Control}
+
+We present the algorithm of our controller below. \change{Two thigh-mounted IMUs measure the sagittal-plane thigh angle and angular velocity, denoted $\theta^{\mathrm{IMU}}_j(t)$ and $\omega^{\mathrm{IMU}}_j(t)$, where $j \in \{L, R\}$ is the side index used throughout.} These signals serve as low-dimensional proxies for hip motion and are not direct anatomical joint measurements. \change{For simplicity, we use $\theta_j(t)$ and $\omega_j(t)$ to denote the filtered quantities derived from these measurements.} \change{Consistent with the system-level architecture in Fig.~\ref{fig:egc_framework}(a), the controller first processes IMU signals into predicted mechanical power $P_j^{\mathrm{pred}}$ and a pre-gating torque signal $\tau_j^{\mathrm{raw}}$. Module~1 (Energy Gate) then modulates $\tau_j^{\mathrm{raw}}$ according to $P_j^{\mathrm{pred}}$ to produce $\tau_j^{\mathrm{gate}}$, and Module~2 (Torque Synthesis) constructs the final command $\tau_j^{\mathrm{sum}}$.} \change{Each symbol is formally defined in the subsections below; the internal signal flows of Modules~1 and~2 are illustrated in Fig.~\ref{fig:visual}.} \change{The controller runs at 100\,Hz with sampling interval $T_s = 10$\,ms.}
+
+
+
+
+\subsection*{Module 1: Energy Gate}
+
+\change{We define a relative leg-phase signal to capture the inter-limb phase difference:}
+\begin{equation}
+  \mathrm{RL}(t)
+  \;\triangleq\;
+  \change{\theta_R(t) - \theta_L(t),}
+  \label{eq:rl_def}
+\end{equation}
+\change{where $\theta_j(t)$ is obtained by applying a causal first-order low-pass filter $\mathcal{L}\{\cdot\}$ to the raw IMU measurement:}
+\begin{equation}
+  \change{\theta_j(t) = (1-\beta)\,\theta_j(t-1) + \beta\,\theta^{\mathrm{IMU}}_j(t),}
+  \label{eq:first_order_lpf}
+\end{equation}
+\change{where $\beta \in (0,1)$ is the filter coefficient that determines the smoothing strength.} A positive $\mathrm{RL}(t)$
+indicates that the right leg is leading (i.e., in extension while the left leg
+is in flexion).
+
+
+\change{To align assistance timing, $\mathrm{RL}(t)$ is phase-shifted by a time offset~$\Delta t$, producing the delayed phase signal:}
+
+\begin{equation}
+  \change{\mathrm{RL}^{\mathrm{dly}}}(t)
+  \;=\;
+  \mathrm{RL}(t - \Delta t_i)
+  \label{eq:rl_delay}
+\end{equation}
+\change{To maintain a consistent phase offset relative to the inter-limb crossing, the total delay comprises an explicit term $\alpha\,T_i$ and the implicit group delay of $\Delta t^{\mathrm{LPF}}$ from the low-pass filter $\mathcal{L}\{\cdot\}$ in~\eqref{eq:first_order_lpf}:}
+\begin{equation}
+  \change{\Delta t_i \;=\; \alpha\,T_i \;+\; \Delta t^{\mathrm{LPF}},}
+  \label{eq:delay}
+\end{equation}
+\change{where subscript $i$ denotes the $i$-th detected inter-limb crossing, used consistently below, and $T_i$ is the corresponding crossing interval:}
+\begin{equation}
+  \change{T_i = t_i - t_{i-1},}
+  \label{eq:gait_period}
+\end{equation}
+\change{with $t_i$ the timestamp of crossing $i$. Crossings are identified by a hysteretic zero-crossing detector on $\mathrm{RL}(t)$: given a threshold $h = 3^{\circ}$, a crossing is registered at time $t_i$ when}
+\begin{equation}
+  \mathrm{RL}(t_i - T_s) \;\le\; -h
+  \quad\text{and}\quad
+  \mathrm{RL}(t_i) \;\ge\; +h .
+  \label{eq:hysteresis}
+\end{equation}
+
+\change{Following~\cite{lim2019TRO}, where a total offset of approximately $40\%$ of the stride interval was shown to yield favorable assistance timing at walking speeds, we extend this principle to all alternating leg locomotion. With $\beta = 0.1$, the group delay of $\mathcal{L}\{\cdot\}$ is approximately $(1{-}\beta)/\beta = 9$ samples, \change{i.e.\ $\Delta t^{\mathrm{LPF}} \approx 90$\,ms (${\approx}\,0.09\,T_i$ at typical walking cadence). We therefore set $\alpha = 0.3$, giving a total offset $\Delta t_i \approx 0.4\,T_i$ at walking speeds.} This value is kept fixed across all conditions as a conservative engineering choice, and residual timing mismatches are handled by \textit{energy gate function}~\eqref{eq:gate}, which suppresses any torque that falls outside positive-power phases.}
+
+
+We generate side-specific \change{pre-gating torque signals} by assigning each hip a
+phase sensitive sign pattern. Let
+\[
+  \phi(t) \;=\; \change{\mathrm{RL}^{\mathrm{dly}}}(t)
+\]
+denote the delayed relative leg phase. The raw
+\change{pre-gating torque signal} is
+
+
+\begin{equation}
+\begin{split} 
+  \tau_{j}^{\mathrm{raw}}(t)
+  \;=\;
+  s_{j}\!
+  \begin{cases}
+    -\,\phi(t), & \phi(t) \ge 0,\\[2pt]
+    \ \ \phi(t), & \phi(t) < 0,
+  \end{cases}
+\end{split}
+\label{eq:tau_raw_combined}
+\end{equation}
+\hfill\textit{where } $s_L=+1,\; s_R=-1\;$
+
+\begin{figure}[!tb]
+\centering
+\hspace*{-2mm}
+\includegraphics[width=0.5\textwidth]{Figure/test1.pdf} % 你的第一张图片路径
+\setlength{\belowcaptionskip}{-15pt}% 减少图与caption之间间距     \setlength{\belowcaptionskip}{-15pt}% 减少图与caption之间间距     \setlength{\belowcaptionskip}{-15pt}
+\caption{
+\change{Block diagram and representative signal waveforms of the EGC. Module~1 (Energy Gate) opens the gate only when predicted mechanical power exceeds the threshold, suppressing torque during negative-power phases. Module~2 (Torque Synthesis) smooths the gated torque to obtain the flexion component, then delays and scales it to form the extension component. The right panels show how each signal evolves through the two modules.}
+}
+    \label{fig:visual}    
+\end{figure}
+
+
+
+\subsubsection*{Gating via Predicted Power}
+
+A key contribution of this work is the introduction of \emph{Energy Gate},
+which restricts assistance to phases in which the exoskeleton performs
+positive mechanical work. Instantaneous mechanical power is estimated for
+each leg as the product of the raw \change{pre-gating torque signal} and the \change{IMU-derived} joint angular velocity:
+\begin{equation}
+  P_j^{\mathrm{}}(t)
+  \;=\;
+  \tau_j^{\mathrm{raw}}(t)\,\omega_j(t)
+  \label{eq:raw_power}
+\end{equation}
+
+\change{Power gating applies control effort only during assistive-work intervals,}
+\change{thereby reducing phases in which the commanded torque would oppose joint motion.}
+
+
+To compensate for perception–actuation latency, we apply a short-horizon
+linear extrapolation of the leg power over a lead time~$\change{\Delta t^{\mathrm{lead}}}$:
+\begin{equation}
+  P_{j}^{\mathrm{pred}}(t)
+  \;=\;
+  P_{j}(t)
+  +
+  \underbrace{
+    \frac{P_{j}(t) - P_{j}(t - T_s)}{T_s}
+  }_{\dot{P}_{j}(t)}
+  \,\change{\Delta t^{\mathrm{lead}}},
+  \label{eq:lead_pred}
+\end{equation}
+
+\change{where $\Delta t^{\mathrm{lead}} = \gamma\,T_{i}$. In this work we set $\gamma = 0.06$, i.e.\ $6\%$ of the crossing interval.} \change{The finite-difference derivative term} \change{$\dot{P}_{j}(t)$} is softly limited in magnitude to suppress high-frequency noise and prevent overshoot. The predicted power \change{$P_{j}^{\mathrm{pred}}(t)$}
+is then used in the gating function
+\eqref{eq:gate} to anticipate the onset of positive mechanical work.
+
+
+
+To selectively enable assistance during positive-work intervals, we define the
+\emph{energy gate function} for each leg:
+\begin{equation}
+  g_j(t)
+  \;=\;
+  \tfrac{1}{2}\!\left[\tanh\!\Big(k\big(P_j^{\mathrm{pred}}(t)
+  - \change{p^{\mathrm{on}}}\big)\Big)+1\right]
+  \label{eq:gate}
+\end{equation}
+
+
+\change{The gate $g_j(t)\in[0,1]$ continuously modulates the pre-gating torque using the predicted power $P_j^{\mathrm{pred}}$ obtained above, together with two parameters: the activation threshold $p^{\mathrm{on}}$ and the transition sharpness $k$. When $P_j^{\mathrm{pred}} \ll p^{\mathrm{on}}$, $g_j \approx 0$ and assistance is fully suppressed, when $P_j^{\mathrm{pred}} \gg p^{\mathrm{on}}$, $g_j \approx 1$ and the full torque is delivered.}
+
+\change{In our implementation, $p^{\mathrm{on}} = 5$ is set near the lower bound of the observed positive-power range so that the gate retains the majority of positive-power intervals while rejecting near-zero noise, ensuring activation even at slow walking speeds. The steepness $k = 5$ yields a smooth transition band over $P_j^{\mathrm{pred}} \in [3,\,7]$, providing sufficient margin against fluctuations. Both values were fixed from pilot walking data and kept constant across all subjects, speeds, and tasks. A post-hoc check confirmed that varying $p^{\mathrm{on}}$ within $[5,\,8]$ shifts gate duty by less than $3.5\%$ without altering speed-scaling trends.}
+
+
+
+Finally, Module~1 produces a gated torque signal, in which only
+the portions corresponding to positive mechanical work are retained.
+This signal is then passed to Module~2 for \change{full-cycle torque synthesis via delayed replication}:
+\begin{equation}
+  \tau^{\mathrm{gate}}_j(t)
+  \;=\;
+  g_j(t)\,\tau^{\mathrm{raw}}_j(t)
+  \label{eq:tau_gate}
+\end{equation}
+
+\change{Because both $|\tau^{\mathrm{raw}}_j|$ and the gate duty $g_j$ increase with locomotion speed, the gated assistance scales up naturally without any speed-dependent parameter adjustment.}
+
+
+
+
+\subsection*{Module 2: Biomechanics-Informed Torque Synthesis}
+
+After Module~1 gating, we obtain per-leg gated torque signals
+$\tau^{\mathrm{gate}}_{j}(t)$. \change{Rather than prescribing an independent full-cycle assistive waveform (e.g., sinusoid or oscillator), EGC constructs the extension component as a delayed, sign-inverted replica of the flexion torque.} \change{The gated signal is first smoothed by the same first-order filter~\eqref{eq:first_order_lpf} to obtain the \emph{flexion-dominant} assistance component:}
+\begin{equation}
+    \tau^{\mathrm{flex}}_{j}(t)
+    \;=\;
+    \mathcal{L}\!\left\{\tau^{\mathrm{gate}}_{j}(t)\right\}.
+    \label{eq:lpf}
+\end{equation}
+
+\change{To provide bidirectional assistance, a bio-inspired \emph{phase-replication module} mirrors the flexion torque with a fixed delay and a scaling gain. The extension torques are given by}
+\begin{equation}
+    \tau^{\mathrm{ext}}_{j}(t)
+    \;=\;
+    \change{-g^{\mathrm{ext}}}\,
+    \tau^{\mathrm{flex}}_{j}\!\big(t-\change{\Delta t^{\mathrm{ext}}}(t)\big)
+    \label{eq:ext_torque}
+\end{equation}
+where $\change{g^{\mathrm{ext}}}\!\ge\!0$ denotes the extension gain and
+$\change{\Delta t^{\mathrm{ext}}}(t)$ is the replication delay applied to the
+low-pass–filtered flexion torque. In this work we set
+\[
+    \change{\Delta t^{\mathrm{ext}}}(t) = 0.45\,T_i,
+    \qquad
+    \change{g^{\mathrm{ext}}} = 0.5,
+\]
+\change{with $T_i$ the instantaneous crossing interval from Module~1.}
+
+\change{Previous studies placed hip extension assistance anywhere from early stance (10--15\%) to late stance (50--60\%) of the gait cycle~\cite{grimmer2019comparison}. Since the first-order filter additionally contributes a group delay of $\change{\Delta t^{\mathrm{LPF}}} \approx 90$\,ms, the effective extension timing shifts further into stance. Accounting for this offset, we set $\change{\Delta t^{\mathrm{ext}}}(t)=0.45\,T_i$ \textit{a priori} to place extension assistance within the reported beneficial range. This value was determined before formal experiments and held fixed across all subjects, tasks, and speeds; the cross-condition results in Section~IV confirm that this fixed choice provides consistent assistance without per-condition tuning.}
+
+\change{The extension gain is set to $\change{g^{\mathrm{ext}}}=0.5$ for two reasons. First, hip extension primarily provides auxiliary support compared to ankle-driven propulsion \cite{winter1987biomechanics, donelan2002step}. Second, excessive extension torque during stance can \change{interfere with natural limb dynamics} \cite{donelan2002step, seo2015adaptive}. This conservative, fixed gain \change{was used across all subjects, tasks, and speeds without adjustment}.}
+
+
+\change{The final per-leg torque sums the flexion main channel and
+its delayed replica for extension:}
+\begin{equation}
+\label{eq:sumtorque}
+\begin{aligned}
+    \tau_{j}^\mathrm{sum}(t)
+    &=
+    \underbrace{
+        \tau^{\mathrm{flex}}_{j}(t)
+    }_{\mathclap{\scriptsize \text{flexion main channel}}}
+    \\[3pt]
+    &\quad+\;
+    \underbrace{
+        \big(-\,\change{g^{\mathrm{ext}}}\big)\,
+        \tau^{\mathrm{flex}}_{j}\!\big(t-\change{\Delta t^{\mathrm{ext}}}(t)\big)
+    }_{\mathclap{\scriptsize \text{delayed replica for extension}}}.
+\end{aligned}
+\end{equation}
+
+
+
+
+\begin{figure*}[!tb]
+    \centering
+\includegraphics[width=0.9\textwidth]
+{Figure/figured3.pdf}
+    \setlength{\abovecaptionskip}{-5pt} % 减少图与caption之间间距
+
+    \setlength{\belowcaptionskip}{-30pt} % 减少caption与正文之间间距
+\caption{
+\change{(a) Offline gait segmentation at 1.75\,m/s. From top to bottom: dorsal-foot angle, dorsal-foot angular velocity, and \change{thigh angle (IMU-derived hip-motion proxy)} with the corresponding torque command. Gait-cycle boundaries were identified from dorsal-foot angle minima~\cite{kwakkel2007foot, voisard2024automatic}, and four gait events (HS, FF, HO, TO) were detected from the angular-velocity signal~\cite{zhao2017imu}. Colored regions indicate gait phases.
+(b) IMU placement. Thigh-mounted IMUs provide real-time inputs to the controller; foot-mounted IMUs are used exclusively for offline gait-event labeling.}
+}
+    \label{fig:gait_segmentation}
+\vspace{-10pt}
+\end{figure*}
+
+
+
+\section{Experiments}
+
+\change{As described in Section~II, the EGC comprises five parameters, all determined \textit{a priori} and held constant across all subjects, tasks, and speeds:}
+
+\begin{equation}
+\begin{aligned}
+  \alpha &= 0.3, \qquad 
+  \change{p^{\mathrm{on}}} = 5, \qquad 
+  k = 5,\\
+  \change{g^{\mathrm{ext}}} &= 0.5, \qquad 
+  \change{\Delta t^{\mathrm{ext}}}(t) = 0.45\,T_i.
+\end{aligned}
+\label{eq:params}
+\end{equation}
+
+\change{No parameters were re-tuned in any of the experiments reported in this paper. Six participants ($n=6$) were recruite}, consistent with prior exoskeleton studies evaluating control algorithms~\cite{grimmer2019comparison}. 
+
+\change{We evaluate the EGC in two experiments to examine whether a single fixed parameter set can maintain positive power assistance across different speeds, subjects, and tasks: (1) periodic treadmill gait at five speeds (0.75--3.5~m/s) including comparison with a benchmark controller, and (2) five non-periodic overground locomotion tasks covering speed changes and task transitions.} 
+
+
+
+
+
+
+\change{During all experiments, two IMUs were mounted on the thigh bars for real-time control, and one IMU was attached to the dorsal side of each foot for offline gait-event labeling only, \change{as shown in Fig.~\ref{fig:gait_segmentation}(b)}. Gait-cycle boundaries were identified from the minima of the dorsal-foot \change{angle} signal, which approximately correspond to heel strikes~\cite{kwakkel2007foot, voisard2024automatic}. Four gait events: heel-strike (HS), foot-flat (FF), heel-off (HO), and toe-off (TO) were then detected from the dorsal-foot angular-velocity profiles following~\cite{zhao2017imu}, as illustrated in Fig.~\ref{fig:gait_segmentation}(a). All participants provided written informed consent prior to participation.} 
+
+
+\change{For evaluation, a customized load cell (LZ-NJ60/97.5/10, Hefei Lizhi Sensor Systems Co., Ltd., China) was installed between the motor gearbox output and the thigh linkage, directly measuring the actuator output torque $\tau^{\mathrm{meas}}_{j}$. The load-cell full scale (F.S.) is $40$~Nm; the specification-based static torque uncertainty estimate is approximately $\pm1.5\%\mathrm{F.S.}$ ($\pm0.60$~Nm), and the nominal resolution is $0.04$~Nm. Mechanical power was computed as}
+\begin{equation}
+P^{\mathrm{meas}}_{j}(t)=\tau^{\mathrm{meas}}_{j}(t)\,\omega_j(t),
+\label{eq:power_meas}
+\end{equation}
+\change{where $\omega_j(t)$ is the IMU-derived thigh angular velocity. \change{This quantity represents the mechanical power delivered by the exoskeleton actuator.} For visualization, load-cell signals were post-processed with a zero-phase second-order Butterworth low-pass filter at 6\,Hz to remove measurement noise. All assistive torque and power values reported in the experimental results are derived from load-cell measurements.}
+
+
+\vspace{-10pt}
+
+
+\subsection*{Experiment 1: Periodic Gait Across Speeds and Subjects}
+
+
+
+\textbf{Participants:} 
+Six healthy adults (four males and two females) participated in this experiment. 
+The participants' demographics were as follows: age, $23.0 \pm 2.1 $ years; weight, $65.3 \pm 14.2$ kg; height, $174.5 \pm 6.5$ cm (mean~$\pm$~standard deviation). 
+All participants had prior experience using the exoskeleton.
+
+\textbf{Protocol:} \change{Participants evaluated the EGC and a benchmark controller using a randomized crossover design across five speeds (0.75, 1.25, 1.75, 2.0, and 3.5~m/s). Both the controller assignment and the speed sequences were randomized for each subject, with three-minute rest intervals between consecutive trials. For each speed, data from the middle 30 gait cycles were extracted. }
+
+\begin{figure*}[!tb]
+    \centering
+    \includegraphics[width=1\textwidth]{Figure/figured4_4.pdf} % 你的第一张图片路径
+    \setlength{\abovecaptionskip}{-5pt} % 减少图与caption之间间距
+
+    \setlength{\belowcaptionskip}{-30pt} % 减少caption与正文之间间距
+
+\caption{\change{{Performance of the EGC across locomotion speeds ($n=6$).
+(a) Mean positive (blue) and negative (orange) mechanical power per leg. Bars indicate group mean $\pm$ standard deviation (SD); colored lines show individual subjects. Positive power increases with speed while negative power remains near zero at all speeds.
+(b) Root mean square (RMS) assistive torque at each speed. Colored lines show individual subjects. RMS torque increases with speed while inter-subject variability remains low.
+One-way analysis of variance  (ANOVA) with post-hoc pairwise tests: $^{*}p<0.05$, $^{**}p<0.01$, $^{***}p<0.001$.}
+}}
+\label{fig:speed_generalization}
+
+\end{figure*}
+
+
+\subsubsection{Analysis of Assistive Energy Delivery}
+
+\change{Fig.~\ref{fig:speed_generalization}(a) shows the mean per-cycle mechanical power. Across all five speeds, including running at 2.0 and 3.5~m/s, the delivered positive power increases with speed while the negative power remains near zero, indicating that the EGC delivers \change{positive mechanical work at every tested condition with minimal negative-power components}. Inter-subject variability is low, as shown by the individual subject traces.}
+
+\change{\change{Fig.~\ref{fig:speed_generalization}(b)} reports the RMS assistive torque across speeds. The torque magnitude increases significantly from 0.75 to 3.5~m/s (all pairwise comparisons $p<0.001$), while inter-subject variability remains small despite the use of a single fixed parameter set. This emergent scaling is consistent with the gating mechanism: as speed increases, both $|\tau^{\mathrm{raw}}_j|$ and the gate duty increase (Eqs.~(\ref{eq:gate})-(\ref{eq:tau_gate})), yielding larger gated torque without speed-specific gain scheduling.}
+
+
+\subsubsection{Torque-Angle Loop Analysis}
+
+\change{Torque-angle loops directly reflect the mechanical work exchanged between the exoskeleton and the human joint~\cite{lee2014time}. Following established practice, we assess three geometric features: \textbf{loop consistency} across subjects and cycles, indicating a repeatable energy-exchange pattern~\cite{lee2014time}; \textbf{clockwise traversal}, corresponding to net positive work delivered by the exoskeleton~\cite{mooney2014autonomous}; and \textbf{minimal self-intersections}, as loop reversals or figure-eight patterns indicate phases where assistive torque opposes joint motion~\cite{kim2019reducing}.}
+
+\change{Fig.~\ref{fig:loop} shows the torque-angle loops at three representative speeds. At the individual subject level (grey curves), all six participants exhibit smooth, closed, and \change{consistently} clockwise loops with negligible self-intersections across both walking and running. The narrow $\pm 1$~SD band around the group mean further confirms low inter-subject variability in loop morphology. These results indicate that the power-based gating produces \change{net} positive mechanical work with consistent phase alignment across subjects and speeds, without speed-specific tuning.}
+
+
+\begin{figure}[!tb]
+    \centering
+\includegraphics[width=0.5\textwidth]{Figure/figured4_1.pdf} % 你的第一张图片路径
+\setlength{\abovecaptionskip}{-15pt} % 减少图与caption之间间距     
+\setlength{\belowcaptionskip}{-10pt}% 减少图与caption之间间距     \setlength{\belowcaptionskip}{-15pt}% 减少图与caption之间间距     \setlength{\belowcaptionskip}{-15pt}
+\caption{
+\change{\change{Torque-angle loops} of the EGC across three locomotion speeds ($n=6$). Grey curves: individual subjects (30-cycle average each); blue curve: group mean; shading: $\pm 1$~SD. In such loops, clockwise enclosed area corresponds to net positive work delivered to the user, while self-intersections create counterclockwise sub-loops that indicate negative work phases where the exoskeleton opposes joint motion. Across all speeds, both individual and group-mean EGC loops remain smooth and clockwise with negligible self-intersections.}
+}
+    \label{fig:loop}  
+    \vspace{-5pt}
+
+\end{figure}
+
+
+
+
+\subsubsection{Comparison with Benchmark Controller}
+
+
+\change{\change{Fig.~\ref{fig:compare1} presents a subject-matched head-to-head comparison between the EGC and a benchmark controller under identical experimental conditions.} The EGC uses the same fixed parameter set at all speeds, whereas the benchmark uses speed-dependent parameters as detailed in the Fig.~\ref{fig:compare1} caption. The EGC torque-angle loops remain smooth and clockwise across all speeds\change{. In contrast, the benchmark loops develop visible self-intersections at higher speeds, indicating increased negative-work phases}.}
+
+\change{Fig.~\ref{fig:compare2} quantifies this difference. Across all six subjects and speeds (0.75--3.5~m/s), the EGC achieved positive-power ratios of $97.8$--$98.4\%$ during walking and $94.8$--$95.1\%$ during running, all obtained with the fixed parameter set. The benchmark achieved $91.7$--$93.7\%$ during walking and $86.5$--$87.3\%$ during running, using speed-dependent parameters. The bottom row of Fig.~\ref{fig:compare1} further shows that the EGC mechanical power remains predominantly positive across the gait cycle at all speeds, whereas the benchmark exhibits notable negative-power intervals at 2.0 and 3.5~m/s.}
+
+
+\begin{figure}[!tb]
+
+    \centering
+\includegraphics[width=0.5\textwidth]{Figure/figured7_3.pdf} % 你的第一张图片路径
+\setlength{\abovecaptionskip}{-15pt} % 减少图与caption之间间距     
+\setlength{\belowcaptionskip}{-25pt}% 减少图与caption之间间距    
+\caption{Representative head-to-head comparison between the proposed Energy-Gated Controller (EGC) and a benchmark controller. 
+Top row: \change{assistive torque plotted against IMU-derived thigh angle (hip-motion proxy)}. 
+Bottom row: corresponding exoskeleton mechanical power over the gait cycle. 
+\change{EGC is evaluated using a single fixed parameter set across all subjects, tasks, and speeds without retuning.}
+The benchmark controller is evaluated using speed-dependent parameters reported in prior work: $\Delta t = 0.25$~s and $\kappa = 10$ for 0.75–1.75~m/s~\cite{lim2019TRO}, and $\Delta t = 0.20$~s and $\kappa = 20$ for 2.00 and 3.50~m/s~\cite{lim2023RALparametric}. 
+The plots show the resulting torque–angle loops and mechanical power profiles for both controllers.}
+
+
+    \label{fig:compare1}
+\vspace{-3pt}
+\end{figure}
+
+
+
+
+\begin{figure}[!tb]
+    \centering
+\includegraphics[width=0.5\textwidth]{Figure/figured123.pdf} % 你的第一张图片路径
+\setlength{\abovecaptionskip}{-5pt} % 减少图与caption之间间距     
+\setlength{\belowcaptionskip}{-5pt}% 减少图与caption之间间距  
+\caption{
+\change{Positive mechanical power ratio of the EGC and the benchmark controller ($n=6$). EGC results show the group mean $\pm$ standard error of the mean (SEM) using a single fixed parameter set. Benchmark data are from the same cohort under identical conditions with speed-dependent parameters~\cite{lim2019TRO, lim2023RALparametric}.}
+}
+
+    \label{fig:compare2}
+    \vspace{-10pt}
+\end{figure}
+
+
+\change{These results highlight the practical benefit of conditioning actuation directly on predicted joint power flow. Because the energy gate continuously evaluates whether the joint is performing positive work, assistance timing adapts to the underlying gait dynamics without requiring speed-specific or task-specific parameters. The resulting positive power ratios remain consistently high across the entire tested speed range with a single fixed parameter set.}
+
+
+\begin{figure*}[!tb]
+    \centering
+    \includegraphics[width=1\textwidth]{Figure/figureb12.pdf} % 你的第一张图片路径
+    \setlength{\abovecaptionskip}{-15pt} % 减少图与caption之间间距
+
+    \setlength{\belowcaptionskip}{-30pt} % 减少caption与正文之间间距
+\caption{
+\change{Continuous speed transition from walking through running and then decelerating toward a near-stop.
+(A)~\change{Thigh angle}. (B)~Angular velocity. (C)~Assistive torque. (D)~Mechanical power. The dashed vertical lines mark the walk-to-run transition (around 11\,s) and the onset of deceleration (around 25\,s). Torque and power in (C) and (D) evolve continuously across both transitions without discontinuities or sign inversions; the gate progressively closes during deceleration.}
+}
+
+\label{fig:transition_wjr}
+\vspace{-10pt}
+\end{figure*}
+
+
+\vspace{-8pt}
+
+
+\subsection*{Experiment 2: Non-Periodic Locomotion and Gait Transitions}
+
+\change{The energy gate continuously evaluates predicted joint power, independently of locomotion type. No task classifier, gait template, or mode switching is involved. Assistance is delivered whenever the joint performs positive work and suppressed otherwise. This allows the same fixed parameter set to operate across fundamentally different locomotion tasks without reconfiguration. To test this directly, we evaluate the EGC during five non-periodic overground tasks that include transitions between walking, running, stopping, and stair climbing. }
+
+\change{Five tasks were conducted: three stop-and-go tasks (Walk-Stop-Walk, Run-Stop-Run, Run-Stop-Walk), a continuous speed transition from walking through running and then decelerating toward a near-stop state, and stair climbing. Since Walk-Stop-Walk and Run-Stop-Run are subsets of Run-Stop-Walk, we present three representative tasks below.}
+
+
+
+
+\change{\textbf{Walk-to-run-to-stop transition.}
+The speed was continuously increased from walking to running and then decreased toward a near-stop state, requiring the participant to adapt across the full speed range. As shown in Fig.~\ref{fig:transition_wjr}(C) and (D), the assistive torque and mechanical power evolve continuously across the walk-to-run transition without discontinuities or sign inversions. During deceleration, the predicted power decreases and the energy gate progressively closes, reducing assistance naturally.}
+
+\change{\textbf{Run-Stop-Walk.}
+The participant ran, came to a complete stop, and then resumed walking. As shown in \change{the right column of} Fig.~\ref{fig:transition_stop}, the energy gate suppressed torque and power during the stop phase as predicted power fell below $p^{\mathrm{on}}$, and re-engaged assistance once walking resumed and positive power reappeared.}
+
+\change{\textbf{Real-world stair climbing.}
+This task was performed on an actual staircase, with alternating stair ascent, level walking between floors, and stair descent. \change{The left column of} Fig.~\ref{fig:transition_stop} shows that the EGC adapted torque magnitude and timing across these transitions without any task-specific mode or parameter change.}
+
+
+
+\change{\change{Across all five tasks, which cover speed changes, gait-type transitions, complete stops, and stair climbing, the energy gate} delivered assistance during positive-power phases and suppressed it when predicted power dropped, without any task classifier, mode switch, or parameter adjustment. Combined with Experiment~1, these results demonstrate that a single fixed parameter set can maintain positive-power assistance \change{across subjects, speeds, locomotion tasks, and gait transitions}.}
+
+
+\begin{figure}[!tb]
+    \centering
+    \includegraphics[width=0.5\textwidth]{Figure/figure9_2.pdf} % 你的第一张图片路径
+    \setlength{\abovecaptionskip}{-5pt} % 减少图与caption之间间距
+    \setlength{\belowcaptionskip}{-30pt} % 减少caption与正文之间间距
+
+\caption{
+\change{Non-periodic locomotion tasks. Left column: Stair Climbing, with transitions between level walking and stair ascent/descent. Right column: Run-Stop-Walk. Each column shows, from top to bottom: (A)~\change{Thigh angle}. (B)~Angular velocity. (C)~Assistive torque. (D)~Mechanical power. In both tasks, torque and power drop to near zero during stopping or low-power intervals and recover when positive-power locomotion resumes.}
+}
+
+    \label{fig:transition_stop} 
+    \vspace{-10pt}
+\end{figure}
+
+% \vspace{-15pt}
+
+\section{Discussion}
+
+\subsection{Mechanistic Interpretation Across Periodic and Non-Periodic Motions}
+
+\change{EGC combines two fixed modules to shape assistance under a single parameter set. Module~1 gates assistance using predicted joint mechanical power, so assistance is attenuated when positive-work conditions are not met. Module~2 synthesizes full-cycle torque by delayed, scaled replication of the flexion component. Because gating is driven by real-time power flow rather than discrete task or mode switching, torque timing and magnitude vary continuously with speed changes and gait transitions (Figs.~4 and~8). These observations are consistent with  \change{the high positive-power ratios reported in Section~III}.}
+
+
+
+\change{The emergent torque-speed scaling observed in Fig.~\ref{fig:speed_generalization}(b) can be traced to the gating mechanism. As locomotion speed increases, both the magnitude and duration of positive-power intervals grow, so the effective gated torque signal increases without explicit gain scheduling\change{, consistent with the monotonic RMS torque increase across 0.75--3.5\,m/s} ($p<0.001$). The gate saturation ($g_j\!\to\!1$ when $P_j^{\mathrm{pred}} \gg p^{\mathrm{on}}$) provides a natural upper bound, as reflected by the diminishing torque increment at the highest speeds. Meanwhile, Fig.~\ref{fig:speed_generalization}(a) confirms that positive power grows with speed while negative power remains near zero, indicating selective amplification of positive-work phases. Experiment~2 further shows that the same mechanism extends to non-periodic motions: the gate opens and closes in response to instantaneous power flow without task classification or mode switching.}
+
+\change{From a design perspective, the proposed EGC differs from existing exoskeleton control methods in its choice of regulated variable. Conventional approaches, whether FSM-based, delayed-output feedback, optimization-based, \change{or learning-based, generate assistive torque from} kinematic phase, delayed feedback, or learned policies, where the sign of mechanical power at the joint is a downstream consequence rather than an explicit control input. EGC conditions actuation directly on predicted joint power flow, making positive-work delivery a design objective within the control loop.}
+
+% \vspace{-10pt}
+
+
+\subsection{Limitations and Future Work}
+
+\change{First, this study focused on controller-level evaluation using kinematic and kinetic measures, which directly reflect whether the energy gate delivers assistance during positive-power phases as intended. Metabolic cost is a complementary outcome and will be quantified in future studies.}
+
+\change{Second, all five parameters were selected a priori and held fixed across subjects, speeds, and tasks throughout the experiments. At the highest running speed, small residual negative-power lobes remain due to rapid kinematic changes and finite sensing-actuation latency, suggesting headroom for adaptive parameter strategies. Perturbation cases such as stumble recovery, where both legs may move in a more symmetric pattern, were not tested and warrant future investigation.}
+
+\change{Third, assistive torque was measured at the actuator output via a load cell, which provides a direct and repeatable basis for evaluating the control law. Instrumenting the human-exoskeleton contact interface would further extend the analysis to interaction biomechanics and is planned for future work.}
+
+\section{Conclusion}
+
+
+\change{This paper presented the Energy-Gated Controller (EGC), which conditions hip exoskeleton assistance directly on predicted joint power flow using two thigh-mounted IMUs and five fixed parameters. Across six participants and a continuous speed range of 0.75--3.5\,m/s, EGC maintained over $97.8\% \pm 1.2\%$ positive mechanical power in walking and above $94.8\% \pm 1.6\%$ in running, without task-specific or speed-specific retuning. The same parameter set operated across five non-periodic locomotion \change{tasks, including speed transitions, stop-and-go, and stair climbing, without task classification} or mode switching. These results demonstrate that regulating assistance through joint-power flow provides a practical and effective design principle for multi-speed, multi-task hip exoskeleton control.}
+
+% Future work will incorporate metabolic measurement, adaptive parameter strategies for higher speed and perturbation scenarios, and human-exoskeleton interface instrumentation to extend the evaluation to interaction-level biomechanics.
+% \begin{table*}[t]
+% \centering
+% \caption{Comparison between Samsung controller at 4~km/h and EGC at 1.25~m/s (matched speed scale)}
+% \label{tab:samsung_vs_egc}
+% \begin{tabular}{lcccc}
+% \hline
+% Controller & Speed (converted)& Speed  & Mean Positive Power & RMS Torque \\
+%  &  &  & (W per leg) & (Nm) \\
+% \hline
+% Samsung  & 1.11 m/s & 4 km/h & 10.9 ± 1.1 W & $ 5.5$
+%  \\
+% EGC   & 1.25 m/s & 4.50 km/h & 8.3 ± 0.9 W & $ 5.2$ \\
+% \hline
+% \end{tabular}
+% \end{table*}
+
+%\newpage 
+\small 
+\bibliographystyle{IEEEtran}   
+\bibliography{Reference.bib}
+
+
+
+
+
+\end{document}

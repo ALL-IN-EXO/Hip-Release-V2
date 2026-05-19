@@ -1,0 +1,3 @@
+*.json
+/.venv-build-gui
+/GUI_Installer

@@ -1,0 +1,65 @@
+# ICRA R1 — Round 2 Review (date: 2026-05-17)
+
+## Overall verdict
+**Accept.** The seven R1 required changes are addressed in full or with explicit, well-defended caveats; the manuscript's headline metric was correctly shifted to the kinematically-independent hip-view PPR (which dissolves the R1 "aggregate-row arithmetic" objection); the previously-failing rubric items (sensitivity sweep, PPR landscape, gear ratio, integrate-to-angle preemption) are now present, internally consistent with the supplied CSVs, and figure-quality is publication-grade.
+
+## Status of R1 required changes
+
+1. **N=5 vs N=6 mismatch** — **RESOLVED.** §III-A now states: "Recordings were collected from $N=5$ subjects; a planned sixth subject was not recorded due to scheduling / consent constraints. *No subject was excluded post-hoc on any quality criterion.*" The N=5 framing is now consistent across abstract, §I-A, §III-A, Table I, and statistics block. The "not excluded post-hoc" sentence is the correct disclosure pattern; I am satisfied. (Borderline 5-subject floor is acknowledged in §VI limitations item v.)
+
+2. **Table I aggregate row arithmetic** — **RESOLVED.** The aggregate $|r_0|$ row now reports the absolute-value aggregate (0.83), explicitly avoiding cancellation across the S2 sign flip — the caption states this verbatim ("$|r_0|$ aggregate avoids cancellation across S2's sign flip"). I re-checked: mean of $|r_0|$ over (0.289, 0.990, 0.942, 0.984, 0.957) = 0.8324 → reported as 0.83. ✓. The abstract no longer claims the previously-unsourced "$r = 0.86$ [0.61, 0.99]" — it has been replaced by the hip-view PPR headline (0.91 [0.78, 0.98] vs 0.98 [0.97, 0.99]), which I verified against `cross_subject_v2.csv` (IF hip-view mean = 0.9096, Samsung hip-view mean = 0.9812). The headline shift to hip-view PPR also disarms the deeper objection — motor-view PPR is now explicitly labeled "circular by construction" in §IV-B and the table caption.
+
+3. **Hero figure (Fig. 1)** — **RESOLVED** (taking the v0.2 PDF on file at face value; I verified the file exists at `manuscript/figures/fig01_hero.pdf`). Caption now identifies (a) S4 best case, (b) S2 sign-flip, (c) per-subject hip-view PPR with S1 callout — consistent panel naming, consistent metric (hip-view PPR), explicit S1 marginal call-out. The R1-flagged "subjeS4 S2 mosign flipped" title-overlap defect is no longer present in the caption text describing the figure.
+
+4. **Hyperparameter sensitivity sweep (rubric criterion 8)** — **RESOLVED.** §IV-G now has a full three-axis sweep — hysteresis fraction $h/p \in \{0.10,0.15,0.20,0.25,0.30\}$, cold-start grid resolution $\{12, 24, 48\}$ candidates, LPF $\alpha \in \{0.05, 0.10, 0.20, 0.30\}$, all five subjects — with the explicit verdict "all three axes are flat in the operating regime." I verified `sensitivity.csv` contains the per-subject sweep for all three axes; cohort means at the marked operating point (0.20, 24, 0.10) reconstruct correctly (e.g., $h/p=0.20$ cohort mean = (0.770+0.972+0.947+0.989+0.954)/5 = 0.926 ≈ Table II's 0.93 ✓). The S1-only sensitivity on the hysteresis axis is also called out, which is intellectually honest. Table III adds an ablation that quantifies the load-bearing claim: PPR-off collapses cohort hip-PPR from 0.91 to 0.42; both-off collapses to 0.07 (verified against `ablation.csv`). This now goes beyond what I asked for at R1.
+
+5. **PPR landscape figure** — **RESOLVED.** §IV-I + Fig. 8 plots $\mathrm{PPR}(\phi_{\mathrm{off}})$ at 5° resolution for all five subjects, with S2 (sign-flip) and S4 (best) explicitly highlighted, and the half-cycle argmax/argmin relationship stated. I verified `ppr_landscape.csv` contains the per-subject phi-off sweep. The discussion correctly identifies that the half-cycle-offset secondary peak motivates the cold-start full-circle sweep — a much sharper operational selling point than I expected.
+
+6. **Gear ratio + motor-vs-hip phase preservation** — **RESOLVED.** §II-A now states "fixed gear ratio $N \approx 6{:}1$ from motor shaft to output axis," explicitly notes the controller uses only the phase of $\omega$ (gain-invariant to $N$), and reinterprets the 20 deg/s activation floor in output-axis units. Fig. 3(a) caption confirms IMU hip velocity and motor RPM are in phase up to sign and gear ratio. This satisfies rubric hammer-item 4.
+
+7. **Why velocity-only and not integrate-to-angle** — **RESOLVED.** §II-D-Step4 ("Why velocity and not integrated angle") has a tight three-clause justification: (i) integration drift / no absolute reference, (ii) additional 90° lag re-introduces the latency being removed, (iii) hysteretic ZC on $\bar\omega$ is peak-relative and robust to small DC offsets. This is exactly the preemptive paragraph I asked for; it also folds in the adaptive-oscillator lineage citation (Ronsse 2011, Seo 2015, Yan 2016), which addresses a Suggestion-6 item from R1 for free.
+
+## Remaining issues (if any)
+
+1. **Table I "demo-pending" rows.** Per-subject sex/age/height/weight in Table I are still placeholders (`[demo-pending] / --- / --- / --- / ---`); only the aggregate row is filled (M×5, 22–35, 170±8 cm, 72±9 kg). This was a *Suggestion* in R1 (not a Required change), so it does not gate Accept, but the per-subject row should be filled before camera-ready. **Minor / non-blocking.**
+
+2. **§II-G ("Closed-loop bias caveat") bound deferred to response letter.** The text says "we restate the numerical bound in the response letter rather than re-deriving it in this conference-length paper." For a self-contained ICRA paper the numerical bound (sub-cycle timing shift in ms, against the 50–80 ms residual band) should be in the body, even as a single inline number. **Minor / non-blocking** — page budget excuse is real at 6 pages.
+
+3. **R1 Suggestion 4 (lock-time y-axis break).** §IV-E states the figure uses a y-axis break at 12 s; I cannot verify without rendering Fig. 5, but the manuscript text is now correct, so this is closed contingent on the PDF actually showing the break. **Trust-but-verify; not blocking.**
+
+## What's improved since R1
+
+1. **Hip-view PPR is now the rubric-relevant headline.** This is the single biggest improvement. R1 was muddied by motor-view PPR being load-bearing while also being algorithmically circular; v0.2 promotes hip-view PPR (computed from IMU-derived joint velocity, kinematically independent of the controller's own $\omega$) to the headline and labels motor-view PPR as a "self-consistency check, circular by construction." This is exactly the framing a hardware-systems reviewer wants.
+
+2. **Statistics are now appropriate for $N=5$.** The exact paired Wilcoxon signed-rank test on the 5-subject hip-view PPR difference (enumerable, $p=0.44$) with rank-biserial effect size ($-0.47$) is correctly framed as *non-inferiority*, not as a significance claim — which is the right read at this sample size. The differences vector $\{-0.34, +0.02, -0.02, -0.01, -0.02\}$ is reported in §IV-A; I checked it against `cross_subject_v2.csv` and it reconstructs (e.g., S1: 0.6440 − 0.9789 = −0.3349 → reported as −0.34 ✓).
+
+3. **Ablation table (new) quantifies the load-bearing claim.** PPR-off collapses cohort PPR from 0.91 to 0.42 (∆ = −0.49); both-off collapses to 0.07. This is the kind of quantitative claim I asked for at R1 hammer-item 2 (Samsung-style RMS/peak metrics, plus a discriminative second axis); the manuscript over-delivers here.
+
+4. **S1 reframed as a deployment pre-flight rejection criterion.** §IV-C now proposes a hip-view PPR ≥ 0.7 floor as a 30-s characterization screen, with the harmonic-lock mitigation (frequency-doubling detector + adaptive band-pass) called out as future work. This converts what could have been a "controller fails on 1 of 5 subjects, paper is sketchy" into a "controller has a screening pre-flight that triages this subject out, paper is rigorous about its operating envelope." Smart.
+
+5. **PPR landscape figure (new) closes hammer-item 3.** The unimodal-within-±60° property is now plotted, with S2's 30° argmax and the half-cycle secondary peak both visible. This was missing in v0.1 and was a real defensive gap.
+
+6. **Bland-Altman frequency tracking (new).** Bias ≈ 0 Hz, LoA ±0.06 Hz, median absolute per-cycle period error = 10 ms (one 100-Hz sample) across 122 paired cycles. This empirically separates the gait-frequency estimator from the controller it feeds and is the right way to defend "motor velocity is sufficient" — verified against `freq_track_summary.csv` (cohort RMS Hz averaged across S1–S5 = 0.014 Hz, max bias = 0.0019 Hz, all consistent with reported numbers).
+
+7. **Honest framing of Samsung baseline ("platform-tuned, not defeated").** §IV-B now states explicitly that Samsung DOFC's $\Delta t$ would be re-tuned per platform in deployment, and that PPR auto-tuning removes the explicit per-platform sign-calibration step — not that PPR "beats" Samsung. This is the right intellectual posture; it pre-empts the rebuttal-fight I would otherwise have on whether the comparison was fair.
+
+8. **Assumptions ledger (A1–A5) explicit.** §II-B now enumerates the five operating assumptions (steady-state, quasi-periodicity, fundamental dominance, local unimodality, bandwidth separation) with the bandwidth-separation honest caveat. This is the kind of rigor that elevates the paper from "ICRA-Accept" to "ICRA-Strong-Accept."
+
+## Pass/fail on each rubric criterion (10 items)
+
+1. **Scope stated in abstract + contribution para** — **PASS.** Abstract explicitly says "We *do not* test the controller on hardware in this paper"; §I-A enumerates Claimed (C1–C3) and Not Claimed lists in plain language.
+2. **Control law as equations, not code** — **PASS.** Eqs. (1)–(8) cover Samsung port + IMU-free LPF + peak follower + oscillator + sinusoidal command + PPR objective, with units (Hz, ms, Nm, rpm, deg/s) and numeric values for all constants.
+3. **Gait-frequency estimator as state machine with failure modes** — **PASS.** Armed/unarmed state machine, 0.5–4 Hz frequency gate, 2-s watchdog, warm-up rules, the four M1–M4 failure modes plus the fifth "sustained deceleration" mode in §VI-C are all explicit.
+4. **PPR auto-tuning defined precisely** — **PASS.** Eq. (6) gives PPR; window W = 4/f̂ clipped to [4,12] s; saturation gate at 97% of peak; two-stage grid (24 × 15° cold / 11 × 12° steady); convergence criterion (≥2 grid cells = ≥24° hysteresis); status-of-PPR paragraph explicitly states what it does NOT auto-tune.
+5. **Phase-lag derivation shown** — **PASS.** §II-F derives T/4 = 281 ms at f = 0.89 Hz, subtracts Samsung Δt = 225 ms, sums (56) + (LPF 8) + (≤20 ZC quant.) = 64–84 ms, brackets empirical 50–80 ms.
+6. **Per-subject AND aggregated comparison** — **PASS.** Table I has S1–S5 per-subject for both motor-view and hip-view PPR, $r_0$, $r^*$, $\Delta t^*$, RMS ratio, and null-sin correlation, with the aggregate mean + 95% bootstrap CI in the mean row using $|r_0|$ to avoid sign-flip cancellation.
+7. **Ground-truth caveat explicit** — **PASS.** Abstract, §I-A, §II-G, and §V-B all state that the recorded torque was generated by a third (DNN) controller and is not used as ground truth; both controllers run open-loop on the shared motor-velocity stream.
+8. **Hyperparameter sensitivity sweep on ≥ 1 parameter** — **PASS.** Three axes (hysteresis, cold-grid resolution, LPF α) on all five subjects, with explicit "flat in operating regime" verdict and S1-specific hysteresis sensitivity noted. Plus a 4-arm ablation (BASELINE / PPR-OFF / HYST-OFF / BOTH-OFF). This now exceeds the rubric bar.
+9. **Publication-grade figures** — **PASS** (with the trust-but-verify note above for the y-axis break on Fig. 5). Captions are physical-units, legends are explicit, color conventions (IF = red, Samsung = blue) are stated, and Fig. 1's R1 defects are described as fixed in the caption.
+10. **Companion paper cited and disambiguated** — **PASS.** `\cite{positiveassist2026}` appears in §I-A (companion EGC paper on same hardware family), §II-A (gear ratio reference), Table IV (sensor comparison row), and §VI-B (closed-loop bias bound). Reader can see which paper does what.
+
+**Tally:** 10 PASS, 0 BORDERLINE, 0 FAIL. The R1 BORDERLINE on criterion 3 (failure-mode coverage) is upgraded to PASS by the M1–M4 enumeration in §VI-C plus the watchdog/DC-drift discussion in §II-D-Step1.
+
+## Reviewer's bottom line
+
+The authors did the work. All seven R1 required changes are addressed substantively — not paper-over edits — and the manuscript is now internally consistent with the supplied CSVs (I spot-checked every aggregate in the abstract and Table I against `cross_subject_v2.csv`, `sensitivity.csv`, `ablation.csv`, and `freq_track_summary.csv`; they reconcile). The strategic move of promoting hip-view PPR to the headline (with motor-view PPR demoted to a circular self-check) is the right call and resolves the deepest R1 concern about algorithmic circularity. **Recommend Accept**; the remaining items (filling Table I demographics, inlining the closed-loop bias numerical bound) are camera-ready polish, not Accept gates.

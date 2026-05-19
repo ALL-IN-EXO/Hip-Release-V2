@@ -1,0 +1,24 @@
+=== 使用说明 ===
+
+—— 在 Mac 上跑 GUI ——
+双击 GUI_RL_update/HipExoGUI.app 就行。
+第一次打开 macOS 拦截，右键 → 打开。
+
+—— 在树莓派上跑 RL ——
+cd RPi_Unified
+./run.sh                  # 交互选择神经网络类型
+# 或者直接指定：
+./run.sh dnn              # 用 DNN，会再问选哪个 .pt 模型
+./run.sh dnn Trained_model3.pt
+./run.sh lstm_pd
+./run.sh pf_imu
+
+—— 烧 Teensy 固件 ——
+Arduino IDE 打开
+  All_in_one_hip_controller_RL_update/All_in_one_hip_controller_RL_update.ino
+选 Teensy 4.1 板子，点上传。
+
+—— 接线 ——
+Teensy Serial8 (pin 34/35) ←→ 树莓派串口
+Teensy Serial5 (pin 20/21) ←→ ItsyBitsy nRF52840 ←→ Mac GUI (蓝牙)
+电机 ←→ Teensy CAN3 (pin 30/31), 1 Mbps

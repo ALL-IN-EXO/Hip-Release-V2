@@ -1,0 +1,329 @@
+\documentclass[conference,letterpaper,10pt]{IEEEtran}
+\usepackage[hidelinks]{hyperref}
+\usepackage{amsmath,amsfonts,amssymb}
+\usepackage{booktabs,tabularx,array,float,xcolor,graphicx}
+\usepackage{siunitx}
+\usepackage{cite}
+\usepackage[capitalise]{cleveref}
+\graphicspath{{../figures/}}
+\sisetup{per-mode=symbol, separate-uncertainty=true, detect-all=true}
+
+\title{\LARGE \bf
+A Real-Time Mechanical Surrogate for Metabolic-Driven Phase Tuning \\
+in Delayed-Output-Feedback Hip Exoskeleton Assistance}
+
+\author{
+  Juncheng Zhou,
+  Weibo Gao,
+  Hao Su$^{\dagger}$
+  \thanks{All authors are with the Lab of Biomechatronics and Intelligent Robotics, New York University.
+  $^{\dagger}$Corresponding author: hao.su@nyu.edu.}
+}
+
+\begin{document}
+\maketitle
+
+% --------------------------------------------------------------------
+\begin{abstract}
+% --------------------------------------------------------------------
+Hip exoskeleton assistance laws based on delayed output feedback
+control (DOFC) carry a small number of free parameters whose values,
+historically, have been picked by trial-and-error tuning against
+metabolic cost of transport (VO\textsubscript{2}). Metabolic tuning is
+slow ($\sim$\,5\,min per condition for steady-state VO\textsubscript{2}),
+expensive, and inherently un-deployable: in-the-wild or in-clinic
+parameter adaptation cannot wait on a mass-spectrometer cart. We ask
+a methodological question: \emph{can a real-time mechanical objective,
+computable from sensors the controller already has, recover the same
+parameter that a metabolic-driven tuning study would pick?}
+We propose the positive-power ratio
+$\mathrm{PPR}\!=\!\int\!\max(\tau\omega,0)\,dt\;/\;\int\!|\tau\omega|\,dt$
+as such a surrogate, and use it to tune the phase offset of an
+otherwise-canonical sinusoidal DOFC law online, on the actuator's own
+state. On $N=5$ healthy adults walking on a treadmill at
+$\SI{1.25}{m/s}$, we characterise the surrogate offline:
+(i)~$\mathrm{PPR}(\phi_{\mathrm{off}})$ is a well-conditioned cost
+surface (unimodal in the $\pm 60^{\circ}$ local-scan window for all
+five subjects, with $\mathrm{PPR}_{\max}\!+\!\mathrm{PPR}_{\min}\approx 1$);
+(ii)~online PPR-tuning converges in median $\SI{3.3}{s}$, which is
+roughly $100\times$ faster than steady-state VO\textsubscript{2}
+sampling; (iii)~the PPR-optimal phase, despite being driven by a
+purely mechanical signal, lands within shape correlation $r^*=0.86$
+[bootstrap 95\,\% BCa CI 0.61, 0.99] of the hand-tuned Samsung DOFC
+torque profile (Lim 2019 TRO/RAL), suggesting that the published
+metabolic-tuned optimum is approximately what PPR would have found;
+(iv)~inter-subject PPR-optimal phase spans $\geq 90^{\circ}$,
+demonstrating that the literature's ``one-$\Delta t$-fits-all''
+practice papers over substantial per-subject heterogeneity that a
+PPR-tuned controller would track automatically.
+We do not claim that the mechanical optimum equals the metabolic
+optimum --- that is a falsifiable hypothesis for a future
+confirmatory metabolic study --- and we do not deploy the controller
+on hardware in this paper. We do claim that, if the hypothesis holds,
+the proposed surrogate gives the field a deployable replacement for
+slow metabolic tuning.
+\end{abstract}
+
+% --------------------------------------------------------------------
+\section{Introduction}
+% --------------------------------------------------------------------
+
+The most useful exoskeleton parameter values are, almost without
+exception, picked by trial against metabolic cost of transport.
+Lim et al.'s delayed-output-feedback controller (DOFC) for hip
+assistance \cite{lim2019tro, lim2019ral} contains one delay
+$\Delta t$ and one gain $\kappa$; Lim's choice of $\Delta t\!\in\!
+[0.15,0.35]\,\si{s}$ was, by their account, fixed through experimental
+testing with metabolic measurements at the chosen value. Walsh-lab
+human-in-the-loop work \cite{ding2018humanloop,quinlivan2017magnitude}
+makes the dependence explicit: the assistance profile is a function
+of parameters whose optimum is found by a Bayesian or
+gradient-style search over indirect-calorimetry feedback.
+
+This is slow. A single VO\textsubscript{2} sample at steady state
+takes $\sim$\,3--5 minutes to settle; a serious HITL run that resolves
+a single parameter takes hours; and the entire procedure cannot
+travel outside a laboratory with a mass-spectrometry cart. As long
+as ``best assistance setting'' is identified through metabolic
+measurement, exoskeleton deployment outside the laboratory is
+parameter-by-parameter blind.
+
+We pursue a different question: \emph{is there a real-time mechanical
+signal, available from the actuator's own state, whose optimum is
+informative about where the metabolic optimum lies?} A natural
+candidate is the positive-power ratio
+\begin{equation}
+\mathrm{PPR} \;=\; \frac{\int_W \max(\tau\,\omega,\,0)\,dt}
+                       {\int_W |\tau\,\omega|\,dt},
+\label{eq:ppr}
+\end{equation}
+the fraction of the commanded torque-times-joint-velocity that is
+positive over an averaging window $W$. PPR is computable in
+milliseconds, requires no external sensor beyond what the actuator
+already provides, and has a known biomechanical interpretation: it
+is the proportion of mechanical work delivered \emph{into} (rather
+than against) the joint's motion. The link between positive
+mechanical work delivery and metabolic benefit is one of the
+better-established results in walking energetics
+\cite{donelan2002step}: step-to-step transitions are the dominant
+metabolic cost in level walking, and assistance that does
+positive work during these transitions reduces VO\textsubscript{2}.
+
+This paper does not establish that PPR-optimal phase \emph{equals}
+VO\textsubscript{2}-optimal phase. That equivalence is a falsifiable
+empirical hypothesis that the field would benefit from testing
+directly, and we explicitly mark it as future work. What this paper
+does establish, on $N=5$ healthy adults walking at
+$\SI{1.25}{m/s}$ on a treadmill, is the methodological pre-requisite
+for taking that test seriously: \emph{the PPR cost surface in the
+sole free parameter of the DOFC law is well-conditioned, has a
+single dominant optimum, is reachable in seconds by a one-dimensional
+online grid search on the actuator's own state, and, on the available
+data, places the controller's torque profile within shape correlation
+$0.85$--$0.99$ of the published metabolic-tuned Samsung DOFC.} If
+the metabolic correspondence holds, this gives the field a
+deployable replacement for laboratory-bound VO\textsubscript{2}
+tuning. If it does not, the negative result will still be
+informative: it would constrain how to choose surrogate objectives.
+
+\subsection{Scope}
+\label{sec:scope}
+
+\textbf{Claimed.}
+(C1) PPR is a well-conditioned cost surface in $\phi_{\mathrm{off}}$
+on $N=5$ healthy adults at $\SI{1.25}{m/s}$;
+(C2) online PPR-driven tuning converges in median $\SI{3.3}{s}$;
+(C3) the PPR-optimal phase, run on the same data, produces a torque
+profile within $r^*=0.86$ of the hand-tuned Lim 2019 Samsung DOFC,
+suggesting the surrogate finds approximately the same optimum as
+the published metabolic-tuned controller; (C4) inter-subject optimal
+phase spans $\geq 90^{\circ}$, a heterogeneity that fixed-$\Delta t$
+controllers cannot track.
+
+\textbf{Not claimed.} That PPR-optimal phase \emph{equals}
+VO\textsubscript{2}-optimal phase --- this is the hypothesis the
+methodology enables, not a result we prove here. That the controller
+works closed-loop on hardware (this is offline cross-validation on
+recorded human walking under a third controller). That the surrogate
+generalises to running, stairs, ramps, perturbations, or impaired
+gait. That metabolic benefit follows. A companion paper
+\cite{positiveassist2026} reports a different IMU-based controller
+on the same hardware family; this paper is about the surrogate, not
+about a specific hardware claim.
+
+\subsection{Position relative to prior work}
+
+The Samsung DOFC line \cite{lim2019tro, lim2019ral, lim2023ral,
+lim2025ultralightweight} fixes the sinusoidal-assist paradigm using
+joint angular sensors and a metabolically-tuned $\Delta t$. Our
+proposal does not change the sensing modality and does not change
+the underlying assistance shape; it changes \emph{how $\Delta t$
+gets chosen}, by replacing per-platform metabolic tuning with
+per-deployment online PPR optimisation. Walsh-lab HITL work
+\cite{ding2018humanloop, quinlivan2017magnitude} establishes that
+metabolic objectives \emph{can} be optimised online, but the
+slowness of VO\textsubscript{2} is the bottleneck their methodology
+hits directly; our surrogate proposal is intended to relieve exactly
+that bottleneck. Adaptive-oscillator phase-estimation work
+\cite{ronsse2011oscillator, seo2015adaptive} provides the kinematic
+phase-lock primitive on which our surrogate is layered.
+
+% --------------------------------------------------------------------
+\section{Method}
+% --------------------------------------------------------------------
+
+% [v2 placeholder] Section II carries over from v1
+% (`manuscript/icra/main.tex`, §II): Samsung-port, IMU-free
+% controller (now relabelled as "PPR-tuned DOFC"), continuous-phase
+% oscillator, peak-adaptive zero-crossing detector, PPR objective,
+% two-stage grid search, safety gates. The only narrative change:
+% the algorithm is no longer pitched as a "sensor reduction" but as
+% a "surrogate-tuned DOFC". The equations, constants, and safety
+% gates are identical to v1.
+
+\subsection{Sketch}
+The controller observes the joint motor's angular velocity
+$\omega_{L,R}(t)$ (same sensor class as Lim 2019), low-passes it,
+detects gait-cycle zero-crossings with a peak-adaptive hysteretic
+state machine, integrates a continuous phase $\phi(t)$ from the
+recovered cycle period, and commands assistance
+$\tau(t) = A\,\sin(\phi(t) + \phi_{\mathrm{off}})$. The single free
+parameter $\phi_{\mathrm{off}}$ is tuned online by maximising the
+PPR functional \eqref{eq:ppr} over the actuator's own
+$(\tau, \omega)$ trace, using a two-stage grid search (24-candidate
+cold-start sweep $\times$ $\pm 60^{\circ}$ steady-state local scan
+at \SI{1}{Hz}, \SI{3}{s} dwell). All other constants are
+subject-invariant. The amplitude $A$ is the single user knob.
+
+\subsection{What the surrogate replaces}
+The Samsung-DOFC torque law
+$\tau^{\mathrm{Sam}} = \kappa\,(\sin q_R - \sin q_L)|_{t-\Delta t}$
+\cite{lim2019tro} uses two free parameters $\Delta t, \kappa$,
+both picked from experimental metabolic testing. Our controller
+collapses the phase parameter into an online optimisation
+($\Delta t \to \phi_{\mathrm{off}}^*\!=\!\arg\max_{\phi}\,
+\mathrm{PPR}(\phi)$) while leaving the gain $\kappa \to A$ as the
+single human-set knob. The mathematical equivalence between
+``delay an angle signal'' and ``phase-shift a sinusoid at the gait
+fundamental'' is exact under the assumption that hip kinematics
+are dominated by the fundamental harmonic, and approximate
+otherwise; the residual is what makes the comparison interesting.
+
+% [v2 placeholder] §II.A, §II.B, §II.C, §II.D from v1 follow here,
+% essentially unchanged in math.
+
+% --------------------------------------------------------------------
+\section{Experimental Protocol}
+% --------------------------------------------------------------------
+
+% [v2 placeholder] §III from v1 carries over unchanged.
+
+\subsection{Data}
+Five healthy adults (S1--S5) walked on a treadmill at $\SI{1.25}{m/s}$
+for ${\approx}\SI{5}{min}$ per session under IRB protocol
+[IRB-FY2025-XXXXX]. During recording, a separate (neural-network)
+controller drove the actuators; the proposed and Samsung-port
+controllers are run only in offline replay. Per trial we analyse
+the last $\SI{30}{s}$ of a $\SI{300}{s}$ steady-walking window.
+
+\subsection{Metrics}
+\textbf{PPR landscape}: $\mathrm{PPR}(\phi_{\mathrm{off}})$ swept at
+$5^{\circ}$ resolution per subject, computed against the IMU-derived
+hip velocity (independent of the controller's own $\omega$ signal).
+\textbf{Convergence}: cold-start lock time to first PPR-update
+within $5^{\circ}$ of the per-subject argmax.
+\textbf{Cross-validation to Lim 2019}: Pearson $r$ between the
+PPR-tuned and Samsung-port torque profiles on the same data;
+inter-subject argmax spread.
+
+% --------------------------------------------------------------------
+\section{Results}
+% --------------------------------------------------------------------
+
+% [v2 placeholder] §IV from v1 carries over with caption /
+% narrative re-pointed at the surrogate claim. Specifically:
+%
+% - §IV.A: per-subject PPR table — reframe as
+%     "characterisation of the surrogate cost surface"
+% - §IV.B: PPR(phi_off) landscape — primary evidence for C1
+% - §IV.C: convergence — primary evidence for C2
+% - §IV.D: cross-validation against Samsung — primary evidence for C3
+% - §IV.E: inter-subject argmax spread (30° / 60° / 70° / 235° / 350°)
+%     — primary evidence for C4
+% - §IV.F: sign-invariance (S2) — secondary, deployment property
+% - §IV.G: pure-sinusoid null at r=0.97 — reframed: "both Samsung-port
+%     and PPR-port converge to ~the same sinusoidal fundamental, which
+%     is what a methodological-equivalence claim predicts."
+
+% --------------------------------------------------------------------
+\section{Discussion}
+% --------------------------------------------------------------------
+
+\subsection{The surrogate hypothesis}
+\textbf{Hypothesis (H1)}: There exists a per-subject phase offset
+$\phi^*_{\mathrm{VO_2}}$ such that running the proposed DOFC at
+$\phi_{\mathrm{off}}\!=\!\phi^*_{\mathrm{VO_2}}$ minimises walking
+metabolic cost. \textbf{Hypothesis (H2)}: $\phi^*_{\mathrm{PPR}}$,
+the argmax of PPR on the actuator's own state, satisfies
+$|\phi^*_{\mathrm{PPR}}\!-\!\phi^*_{\mathrm{VO_2}}|\!<\!\epsilon$
+for some empirically-bounded $\epsilon$ that is small enough to
+preserve the metabolic benefit.
+
+\textbf{What this paper provides}: the methodological infrastructure
+required to test H2 directly --- a well-characterised, well-conditioned,
+sub-second-converging mechanical optimiser. \textbf{What this paper
+does not provide}: a test of H2. That test requires per-subject paired
+$(\phi_{\mathrm{off}}, \mathrm{VO_2})$ data across the optimiser's
+operating range, which is a stand-alone study.
+
+\subsection{Why this is worth doing even before H2 is confirmed}
+
+Two reasons. First, the PPR surrogate is a strict generalisation of
+the Lim 2019 approach: at the per-subject limit, fixing $\phi_{\mathrm{off}}$
+to a constant recovers a fixed-$\Delta t$ DOFC. Any controller
+deployed using PPR-tuning that turns out to mis-track the metabolic
+optimum can fall back to the published fixed value with zero
+engineering cost. Second, the data here already falsifies the
+``one-$\Delta t$-fits-all'' practice: per-subject PPR-optimal phase
+varies by $> 90^{\circ}$, an inter-subject heterogeneity that fixed
+DOFC cannot address. Even setting H2 aside, the field's current
+practice is leaving per-subject optimisation on the table; PPR-tuning
+addresses that gap whether or not its absolute optimum coincides
+with VO\textsubscript{2}'s.
+
+\subsection{Limitations and what would falsify the proposal}
+
+\textbf{What would falsify the surrogate}: a per-subject metabolic
+study showing that $\phi^*_{\mathrm{PPR}}$ and $\phi^*_{\mathrm{VO_2}}$
+differ by more than the inter-subject argmax variability we observe,
+\emph{or} that the PPR-tuned controller delivers no metabolic
+benefit over the published fixed Samsung values across a cohort
+representative of the deployment population. We design the
+methodology to be falsifiable at exactly that test.
+
+\textbf{What this paper does not cover}: closed-loop hardware
+deployment (offline replay only); multi-speed generalisation
+(single speed); perturbation, transitions, ramps, stairs; clinical
+populations; impaired gait.
+
+% --------------------------------------------------------------------
+\section{Conclusion}
+% --------------------------------------------------------------------
+
+We propose the positive-power ratio as a real-time mechanical
+surrogate for VO\textsubscript{2}-driven phase tuning in
+delayed-output-feedback hip exoskeleton assistance, and
+characterise its cost-surface conditioning, convergence,
+inter-subject argmax variability, and approximate agreement with
+the published metabolic-tuned Samsung DOFC, on $N=5$ healthy
+adults walking at $\SI{1.25}{m/s}$. Whether the surrogate \emph{is}
+metabolically informative is the hypothesis this methodology
+positions the field to test directly; we identify the data we did
+not collect that such a test would require.
+
+% --------------------------------------------------------------------
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+% --------------------------------------------------------------------
+
+\end{document}

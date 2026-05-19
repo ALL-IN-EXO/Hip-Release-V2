@@ -1,0 +1,4 @@
+# Phase1 debug log started 2026-05-19T12:21:44.241086
+12:21:44.241 [_tx_params -> SERIAL] algo_byte=0 brand=0 flags=0x0C maxT_raw=0 (0.00Nm) power_on=False rpi_data=0 rpi_head=---- sb=0.00
+12:21:44.335 [uplink] active_algo CHANGED rx=init->2 select=0 pending=0 waiting_ack=False maxT_rx=0.00
+12:21:44.370 [uplink] active_algo CHANGED rx=2->0 select=0 pending=0 waiting_ack=False maxT_rx=0.00

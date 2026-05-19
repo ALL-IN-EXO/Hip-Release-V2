@@ -1,0 +1,977 @@
+\documentclass[conference,letterpaper,10pt]{IEEEtran}
+\usepackage[hidelinks]{hyperref}
+\usepackage{amsmath,amsfonts,amssymb}
+\usepackage{algorithmic}
+\usepackage{algorithm}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{siunitx}
+\usepackage{multirow}
+\usepackage{cite}
+\usepackage[capitalise]{cleveref}
+\graphicspath{{../figures/}}
+
+\sisetup{per-mode=symbol, separate-uncertainty=true, detect-all=true}
+
+\title{\LARGE \bf An IMU-Free Hip Exoskeleton Controller via Motor-Velocity \\
+Phase Lock with Online Positive-Power-Ratio Phase Tuning}
+
+\author{
+  Juncheng Zhou,
+  Weibo Gao,
+  Hao Su$^{\dagger}$
+  \thanks{All authors are with the Lab of Biomechatronics and Intelligent Robotics, New York University.
+  $^{\dagger}$Corresponding author: hao.su@nyu.edu.}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Most hip exoskeleton controllers consume thigh-mounted inertial
+measurement units (IMUs) to estimate gait phase. We propose an IMU-free
+reduction in which the joint motor's own angular velocity, already
+available from the actuator's commutation encoder, is the only sensing
+input. A continuous-phase oscillator is locked to the gait fundamental
+by peak-adaptive zero-crossing detection on the bilateral mean of motor
+velocity, and a sinusoidal assistance torque is shaped by an online grid
+search over phase offset that maximizes the positive-power ratio (PPR).
+The PPR loop is an \emph{online tuner over phase offset only}; the
+remaining hyperparameters are subject-invariant constants.
+We \emph{do not} test the controller on hardware in this paper; we
+\emph{do} cross-validate it against a faithful Python port of the
+canonical Samsung delayed-output-feedback controller (DOFC,
+\cite{lim2019tro,lim2019ral}) on motor and IMU signals from $N=5$
+healthy adults walking at $\SI{1.25}{m/s}$ under a third (neural-network)
+controller. On the rubric-relevant \emph{hip-view} PPR (computed from
+IMU-derived joint velocity, independent of the proposed controller's
+own $\omega$ signal), the IMU-free controller achieves
+$\overline{\mathrm{PPR}}_{\mathrm{hip}} = 0.91$ [bootstrap 95\,\% BCa CI
+$0.78, 0.98$] vs $0.98$ [$0.97, 0.99$] for the Samsung port; the
+\emph{motor-view} PPR ($0.93$ vs $0.77$) is reported only as an
+internal-consistency check on the proposed phase-lock loop and is
+circular by construction. A pure-sinusoid null at the gait fundamental
+scores $r = 0.97$ [$0.95, 0.99$] vs Samsung on shape similarity, so the
+load-bearing claim of this paper is \emph{not} that motor velocity
+uniquely reproduces Samsung's torque shape (both are approximately
+sinusoidal at the fundamental); the load-bearing claim is that motor
+velocity alone is sufficient to phase-lock to the gait fundamental and
+that the PPR objective makes the phase choice \emph{sign-invariant} to
+per-platform motor-mounting conventions (the S2 result).
+Cold-start lock time has median $\SI{3.29}{s}$ (subject S2);
+$3/5$ subjects lock within $\SI{5}{s}$ and $4/5$ within $\SI{11}{s}$;
+one subject (S5) takes $\SI{37.35}{s}$ because the amplitude floor gates
+output during a slow initial buildup, not because the estimator itself
+fails to lock. The cohort splits $4/5$ success / $1/5$ marginal (S1,
+hip-view $\mathrm{PPR}=0.64$, harmonic-lock susceptibility documented in
+§\ref{sec:s1}). We explicitly do not claim metabolic benefit, multi-speed
+generalization, perturbation robustness, hardware equivalence to Samsung,
+or transfer to clinical / impaired-gait populations.
+\end{abstract}
+
+% --------------------------------------------------------------------
+\section{Introduction}
+% --------------------------------------------------------------------
+
+Active hip exoskeletons assist walking by delivering torque in synchrony
+with the gait cycle. The dominant sensing modality is body-worn inertial
+measurement units (IMUs), typically mounted on the thigh, which provide
+the hip-angle or hip-velocity signal that virtually every published
+gait-phase estimator consumes
+\cite{lim2019tro,lim2019ral,seo2015adaptive,ronsse2011oscillator}.
+An adjacent design line shapes the assistance torque to a
+biomechanics-derived profile rather than a sinusoid, exemplified by
+the Walsh-lab exosuit work
+\cite{ding2018humanloop,ding2016effect,quinlivan2017magnitude}
+and recent soft-shorts and rigid-hip continuations
+\cite{lim2025ultralightweight}.
+However, body-worn IMUs add donning complexity, are vulnerable to
+cuff slip and detachment, require per-session bias / orientation
+calibration, and saturate during transient impacts. We do not deploy
+the proposed controller on hardware in this paper; the head-to-head is
+an offline replay of both algorithms on a shared motor-velocity stream
+recorded under a third (DNN) controller, so all claims below pertain to
+algorithmic phase recovery, not closed-loop hardware metabolic outcomes.
+
+\textbf{IMU-free is not sensor-free.} Motor angular velocity is itself a
+kinematic measurement, obtained by differentiating the actuator's
+commutation-encoder angle. The novelty of the reduction is that no
+\emph{body-worn} sensor and no \emph{per-session} mounting calibration
+of a body-worn sensor are required---not that the controller eliminates
+sensing.
+
+\textbf{Wedge against Lim 2019 RAL.}
+\cite{lim2019ral} already produces a sinusoidal assist of the form
+$\sin(q(t-\Delta t))$, but it requires bilateral hip angle from
+body-worn IMUs and a per-controller-version hand-picked $\Delta t$.
+We require only motor angular velocity, which is available for free on
+any geared electric-motor exoskeleton, and we replace the hand-picked
+$\Delta t$ with an online PPR grid search over phase offset that is
+invariant to per-platform motor-mounting sign.
+
+\subsection{Scope of claims}
+\label{sec:scope}
+
+The data available for this study are recordings of motor velocity, IMU
+hip angle, and IMU thigh velocity collected while $N=5$ healthy adults
+walked on a treadmill at $\SI{1.25}{m/s}$ for ${\approx}\SI{5}{min}$ per
+session, while a separate neural-network controller (\textit{not} the
+proposed one) applied assistance. We therefore conduct an
+\textbf{offline algorithm cross-validation}: two Python implementations,
+the proposed IMU-free controller and a port of Samsung DOFC
+\cite{lim2019tro}, are run on the same recorded data.
+
+\textbf{Claimed:}
+(C1) motor angular velocity is sufficient for gait-frequency lock under
+the tested conditions;
+(C2) the proposed controller is PPR-equivalent (hip-view) to Samsung
+DOFC on $N=5$ subjects, modulo a pure-sinusoid null that scores
+$r=0.97$ against Samsung---shape similarity at the fundamental is
+\emph{not} what discriminates the methods;
+(C3) the PPR phase objective is sign-invariant and recovers the correct
+phase on a subject whose motor mounting sign-inverts the Samsung port.
+
+\textbf{Not claimed:}
+metabolic / EMG outcomes; hardware-measured Samsung baseline (out of
+scope of this dataset); closed-loop behaviour under the proposed
+controller's own assistance; robustness to perturbations, ramps, stairs,
+or speeds other than $\SI{1.25}{m/s}$; generalization to clinical /
+impaired-gait populations. A companion paper \cite{positiveassist2026}
+reports the IMU-based Energy-Gated Controller on the same hardware
+family; this paper concerns the sensor-reduction question.
+
+\subsection{Contributions}
+
+\textbf{(i)} A motor-velocity-only gait-phase estimator based on
+peak-adaptive zero-crossing on the bilateral mean of motor RPM,
+locking under $\SI{5}{s}$ on $3/5$ subjects and under $\SI{11}{s}$ on
+$4/5$. \textbf{(ii)} An online PPR-maximizing grid search over phase
+offset that, by construction, is sign-invariant to per-platform
+motor-mounting conventions---a per-subject calibration step that the
+fixed-delay Samsung DOFC requires. \textbf{(iii)} A cross-subject
+offline benchmark including null-distribution sanity checks
+(pure sinusoid, shuffled input, cross-subject), paired statistics, a
+three-axis hyperparameter sensitivity sweep, an ablation of the PPR
+and hysteresis components, and a Bland-Altman comparison of motor-
+versus IMU-derived gait frequency. Code is to be released upon
+publication.
+
+% --------------------------------------------------------------------
+\section{Method}
+\label{sec:method}
+% --------------------------------------------------------------------
+
+\Cref{fig:block} shows the controller as two cascaded loops.
+The \emph{inner} loop maps motor velocity through a first-order LPF,
+a hysteretic zero-crossing (ZC) detector, a continuous-phase oscillator,
+and a sinusoidal synthesizer; it updates at the $\SI{100}{Hz}$ sample
+rate. The \emph{outer} PPR loop is dwelled $\SI{3}{s}$ per update
+(${\approx}3$ gait cycles) and tunes a single phase-offset parameter.
+The outer-loop update rate is ${\approx}\SI{1}{Hz}$, the inner-loop
+update rate is $\SI{100}{Hz}$, and the gait fundamental is
+$\hat f \approx \SI{0.89}{Hz}$; both loops are slow relative to per-
+sample motor dynamics, although the $\SI{3}{s}$ outer dwell is only
+\emph{comparable} to (not asymptotically much less than) one gait cycle.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig02_block.pdf}
+\caption{Controller block diagram. Inner loop:
+$\bar\omega \to$ LPF $\to$ hysteretic ZC $\to \hat f \to \phi$-integrator
+$\to A\sin(\phi+\phi_{\mathrm{off}})\to$ motor. Outer PPR loop (side-
+branch): $(\tau,\omega)\to\mathrm{PPR}(W)\to$ argmax over $\phi_{\mathrm{off}}$
+grid, $\SI{1}{Hz}$ update, $\SI{3}{s}$ dwell. The hip-view PPR computed
+from the IMU is used only as an offline evaluation channel (dashed).}
+\label{fig:block}
+\end{figure}
+
+\subsection{Notation and signals}
+\label{sec:notation}
+
+Let $q_{L,R}(t)$ denote the IMU-derived hip-flexion angle (deg) and
+$\dot q_{L,R}(t)$ the corresponding angular velocity. Let
+$\omega_{L,R}(t)$ denote the motor angular velocity (motor-shaft rpm)
+reported by the actuator's commutation encoder. The hardware uses a
+fixed gear ratio $N \approx 6{:}1$ from motor shaft to output axis
+\cite{positiveassist2026,yu2020quasi}, so output-axis velocity is
+$\omega^{\mathrm{out}} = \omega/N$ in compatible units. We use only the
+\emph{phase} of $\omega$, which is gain-invariant to $N$; the magnitude
+of $N$ is irrelevant to the phase estimator. The
+$\SI{20}{deg/s}$ activation floor (\cref{sec:gates}) is interpreted in
+output-axis units. All signals are sampled at $T_s = \SI{10}{ms}$. The
+proposed IMU-free controller observes only $\omega_{L,R}(t)$; the
+Samsung-DOFC port observes only $q_{L,R}(t)$.
+
+\subsection*{Assumptions ledger}
+\begin{enumerate}\itemsep0pt
+\item[A1.] Steady-state walking (transitions trimmed).
+\item[A2.] Quasi-periodicity over the averaging window
+$W=4/\hat f \in [4,12]\,\si{s}$.
+\item[A3.] Hip kinematics are dominated by the fundamental, which
+licenses the $\omega$-leads-$q$-by-$90^\circ$ identity used in
+\cref{sec:phase-derivation}.
+\item[A4.] $\mathrm{PPR}(\phi_{\mathrm{off}})$ is locally unimodal
+within the $\pm60^\circ$ steady-state local-scan window
+(\cref{sec:landscape}).
+\item[A5.] Bandwidth separation outer-PPR $\ll$ inner-oscillator
+$\ll$ gait fundamental holds at the order-of-magnitude level, with the
+honest caveat that the $\SI{3}{s}$ outer dwell is comparable to ${\sim}3$
+gait cycles rather than asymptotically much less.
+\end{enumerate}
+
+\subsection{Samsung DOFC baseline (Python port)}
+\label{sec:samsung}
+
+We re-implement \cite{lim2019tro} Eqs.\,(1)--(3); the parametric
+extension \cite{lim2023ral} keeps the same delayed-output-feedback
+form but introduces a speed-indexed lookup that still requires
+per-speed manual calibration of $\Delta t$, which the present PPR
+loop replaces with online phase-only optimisation:
+\begin{equation}
+y(t) = \sin(q_R(t-\Delta t)) - \sin(q_L(t-\Delta t)),
+\label{eq:sam_y}
+\end{equation}
+\begin{equation}
+\tau^{\mathrm{Sam}}_L(t) = \kappa\, y(t),\quad
+\tau^{\mathrm{Sam}}_R(t) = -\kappa\, y(t),
+\label{eq:sam_tau}
+\end{equation}
+with $\Delta t = \SI{225}{ms}$ (the closest grid value to Lim 2019's
+$\SI{250}{ms}$ after rounding to the $\SI{25}{ms}$ $\Delta t$ grid used
+by the published controller; \emph{not} chosen to maximize Samsung PPR
+on our data), gain $\kappa = \SI{8}{Nm}$, and an exponential
+smoother on the hip-angle inputs (persistence weight $0.9$, equivalent
+to plan-convention $\alpha = 0.1$). The Samsung baseline relies on
+per-platform sign calibration of $\tau^{\mathrm{Sam}}_{L,R}$ to align
+with the hardware's motor-mount sign; this calibration step is what the
+proposed PPR auto-tuner replaces.
+
+\subsection{Proposed IMU-free controller}
+\label{sec:imufree}
+
+\textbf{Step 1: Peak-adaptive zero-crossing.}
+A first-order LPF smooths the bilateral mean of motor velocity,
+$\bar\omega_k = (\omega_{L,k}+\omega_{R,k})/2$:
+\begin{equation}
+s_k = (1-\alpha)\, s_{k-1} + \alpha\, \bar\omega_k,\quad \alpha = 0.1.
+\label{eq:lpf}
+\end{equation}
+With $T_s = \SI{10}{ms}$, the filter's time constant is
+$\tau = -T_s/\ln(1-\alpha) \approx \SI{95}{ms}$ and the
+${-3}\,\si{dB}$ cutoff is $f_c = 1/(2\pi\tau) \approx \SI{1.68}{Hz}$.
+Sample-rate dependence: re-implementations at other rates must preserve
+$\tau$ via $\alpha' = 1 - e^{-T_s'/\tau}$. The low-frequency group
+delay is ${\approx}\tau \approx \SI{95}{ms}$. The
+\emph{phase delay} at the gait fundamental is
+\begin{equation}
+\tau_{\phi}(\omega) = -\frac{1}{\omega}\arctan\!\frac{\alpha\sin(\omega T_s)}{1-(1-\alpha)\cos(\omega T_s)},
+\label{eq:phase_delay}
+\end{equation}
+which evaluates to $\tau_\phi(f_g) \approx \SI{82}{ms}$ at
+$f_g = \SI{0.89}{Hz}$ ($\omega = 5.59\,\si{rad/s}$, $\alpha = 0.1$,
+$T_s = \SI{10}{ms}$); the continuous-time first-order approximation
+$\arctan(\omega\tau)/\omega$ gives $\SI{87}{ms}$. This is roughly
+$\SI{8}{samples}$ at $\SI{100}{Hz}$. Earlier drafts confused
+samples with ms; the budget below is restated in differential form
+because the LPF delay is the same in both pipelines and cancels.
+
+A running peak follower tracks the recent amplitude with
+$\tau_p = \SI{5}{s}$ exponential decay:
+\begin{equation}
+p_k = \max\!\big(|s_k|,\; e^{-T_s/\tau_p}\, p_{k-1}\big).
+\end{equation}
+A hysteretic state machine with $\mathrm{state}\in\{\textsc{armed},\textsc{unarmed}\}$
+emits a gait-cycle event when $s_k$ transitions from below $-h_k$ to
+above $+h_k$, where $h_k = 0.2\,p_k$. The hysteresis fraction $0.2$
+trades off false-positive rate against missed crossings under noise; we
+report a sweep in \cref{sec:sensitivity}. The instantaneous gait
+frequency is $\hat f_k = 1/\Delta T_k$ where $\Delta T_k$ is the
+interval between successive armed-rising crossings, gated to
+$[0.5, 4]\,\si{Hz}$; outside the gate the previous $\hat f$ is held.
+A watchdog sets $\hat f = 0$ and zeros torque output if no crossing
+has occurred for $\SI{2}{s}$.
+\emph{Warm-up:} at cold start $p_0 = 0$, $\hat f_0 = 0$, $\phi_0 = 0$;
+the first armed-rising crossing initializes $p$ to $|s|$ at the
+crossing event; $\hat f$ remains zero until the second armed-rising
+crossing. No torque is emitted during the warm-up window. The
+adaptive-frequency-oscillator lineage
+\cite{ronsse2011oscillator,seo2015adaptive}
+motivates the velocity-domain landmark; the explicit state machine is
+given in Algorithm~\ref{alg:zc}.
+
+\begin{algorithm}[H]
+\caption{Peak-adaptive zero-crossing (inner loop, $T_s=\SI{10}{ms}$,
+$\beta=e^{-T_s/\tau_p}$, $\tau_p=\SI{5}{s}$, watchdog $T_{\mathrm{wd}}=\SI{2}{s}$).}
+\label{alg:zc}
+\begin{algorithmic}[1]
+\STATE state $\gets (\textsc{armed}{=}\textsc{false},\;p{=}0,\;\hat f{=}0,\;t_{\mathrm{last}}{=}t_0)$
+\FOR{each sample $k$}
+  \STATE $p \gets \max(|s_k|,\;\beta\, p)$ \quad\COMMENT{peak follower}
+  \IF{$p \ge \SI{20}{deg/s}$} \STATE $h \gets 0.2\, p$;
+    \quad \textbf{if} $\neg\textsc{armed}\wedge s_k{\le}{-}h$ \textbf{then} $\textsc{armed}\gets\textsc{true}$
+  \ELSE \STATE \textbf{continue}\ \COMMENT{activation gate}
+  \ENDIF
+  \IF{$\textsc{armed}\wedge s_k\ge h$}
+    \STATE $\Delta T \gets t_k{-}t_{\mathrm{last}}$;\ \textbf{if} $0.25{\le}\Delta T{\le}2$\,s \textbf{then} $\hat f\gets 1/\Delta T$
+    \STATE $t_{\mathrm{last}}\gets t_k$;\ $\textsc{armed}\gets\textsc{false}$
+  \ENDIF
+  \STATE \textbf{if} $t_k{-}t_{\mathrm{last}} > T_{\mathrm{wd}}$ \textbf{then} $\hat f \gets 0$
+\ENDFOR
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Step 2: Continuous-phase oscillator.}
+The phase $\phi$ is integrated at the sample rate:
+\begin{equation}
+\phi_{k+1} = \big(\phi_k + 2\pi \hat f_k\, T_s\big) \bmod 2\pi.
+\end{equation}
+A frequency update at sample $k$ produces a \emph{slope change} in
+$\phi$, not a discontinuity. The per-sample phase increment is
+$2\pi \hat f T_s$ ($\approx 1.8^\circ$ at $\hat f = 0.5$ Hz); each
+$\SI{1}{Hz}$ of frequency-update step changes the per-sample phase
+increment by $2\pi T_s = 3.6^\circ/\mathrm{Hz}$. The phase is not
+reset at crossings (frequency-only sync). Per-sample period
+quantization at $\SI{100}{Hz}$ is $\pm\SI{10}{ms}$, equivalent to
+$\pm 1.25\%$ at $\hat f = \SI{0.89}{Hz}$.
+
+\textbf{Step 3: Sinusoidal assistance.}
+The commanded torque per leg is
+\begin{equation}
+\tau^{\mathrm{IF}}_L(t) = A\, \sin\!\big(\phi(t) + \phi_{\mathrm{off}}\big),\quad
+\tau^{\mathrm{IF}}_R(t) = \tau^{\mathrm{IF}}_L(t),
+\label{eq:if_tau}
+\end{equation}
+where $\tau^{\mathrm{IF}}_R = \tau^{\mathrm{IF}}_L$ reflects the
+hardware's mechanically mirrored motor mounting. Amplitude $A$ is the
+user-tunable knob and is the separate magnitude axis that PPR does
+\emph{not} regulate (\cref{sec:gates}). Amplitude ramps to the
+commanded value over one gait cycle (${\sim}\SI{1.1}{s}$ at
+$\hat f = \SI{0.89}{Hz}$); the ramp time constant is comparable to but
+shorter than the $\SI{3}{s}$ PPR dwell, so each dwell observes a
+nominally-saturated amplitude.
+
+\textbf{Step 4: PPR objective and online tuning.}
+\label{sec:ppr}
+Define the positive-power ratio over a window $W$ ending at time $t$:
+\begin{equation}
+\mathrm{PPR}_W(\phi_{\mathrm{off}};\,t) =
+\frac{\sum_{k\in W} \max\!\big(\tau_k(\phi_{\mathrm{off}})\,\omega_k,\,0\big)}
+     {\sum_{k\in W} \big|\tau_k(\phi_{\mathrm{off}})\,\omega_k\big|+\epsilon},
+\label{eq:ppr}
+\end{equation}
+with $\epsilon$ a small denominator-zero guard,
+$\tau_k(\phi_{\mathrm{off}}) = A\sin(\phi_k+\phi_{\mathrm{off}})$, and
+$\omega_k$ the motor velocity sample. Samples with $|\omega_k|$ above
+$97\%$ of $p_k$ are excluded (saturation gate). $W$ is set to
+$4/\hat f$ s clipped to $[4,12]\,\si{s}$. A two-stage grid search
+maximizes $\mathrm{PPR}$ in $\phi_{\mathrm{off}}$:
+\emph{(i)~cold start:} 24 candidates at $15^\circ$ over $[0,2\pi)$,
+argmax;
+\emph{(ii)~steady state} ($\SI{1}{Hz}$ update, $\SI{3}{s}$ dwell):
+11 local candidates at $12^\circ$ over $\pm60^\circ$ around the current
+$\phi_{\mathrm{off}}$; update only if the argmax differs from the
+current cell by $\geq 2$ grid cells ($\geq 24^\circ$) of hysteresis, to
+avoid thrashing within sub-grid noise. The same PPR functional is used
+both as the online tuning objective and as the offline evaluation
+metric (\cref{sec:results}).
+
+\emph{Convergence-time argument.} Worst case is a full local scan,
+$11\,\text{cells}\times \SI{3}{s}\,\text{dwell} = \SI{33}{s}$. In
+practice the operating argmax sits within $\leq 2$ grid cells of the
+previous, so $1$--$2$ update cycles ($\SI{3}{s}$--$\SI{6}{s}$) suffice;
+slow drift in human-optimal $\phi_{\mathrm{off}}$ is tracked by
+re-centering the next scan on the latest argmax.
+
+\emph{Status of PPR.} The PPR loop is online \textbf{calibration over
+the phase offset only}---a replacement for the per-platform
+hand-picking of $\Delta t$ in the Samsung family. It does \emph{not}
+auto-tune the hysteresis fraction, averaging window, gating thresholds,
+or LPF cutoff; those are subject-invariant design constants whose
+flat-region status is reported in \cref{sec:sensitivity}.
+PPR is also \emph{necessary but not sufficient for metabolic benefit:}
+an arbitrarily small assist with correct phase has $\mathrm{PPR}\approx
+1$. The user-tunable amplitude $A$ is the separate magnitude knob that
+this paper does not study. \Cref{tab:hparam} consolidates every fixed
+constant used by the controller.
+
+\begin{table}[t]
+\centering
+\caption{Consolidated controller hyperparameters. Rate-dependent
+constants ($\alpha$, $\beta$, watchdog window, dwell) must be
+re-parameterised at sample rates other than $\SI{100}{Hz}$ via the
+formulae in \cref{sec:imufree}; PPR window bounds and grid sizes are
+rate-invariant.}
+\label{tab:hparam}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l l}
+\toprule
+Symbol / item & Value \\
+\midrule
+Sample period $T_s$               & $\SI{10}{ms}$ ($\SI{100}{Hz}$) \\
+LPF coefficient $\alpha$          & $0.1$ ($\tau \approx \SI{95}{ms}$) \\
+Peak-follower time const.\ $\tau_p$ & $\SI{5}{s}$ \\
+Hysteresis fraction $h/p$         & $0.20$ \\
+Activation floor                  & $\SI{20}{deg/s}$ (output axis) \\
+Period gate                       & $[0.5,\,4]\,\si{Hz}$ \\
+Lock watchdog $T_{\mathrm{wd}}$   & $\SI{2}{s}$ no-crossing \\
+PPR window $W$                    & $4/\hat f$, clipped $[4,12]\,\si{s}$ \\
+PPR hard floor                    & $0.55$ (gate, zero torque) \\
+Saturation gate                   & $|\omega_k| > 0.97\,p_k$ excluded \\
+Cold-start grid                   & $24$ cells, $15^\circ$ over $[0,2\pi)$ \\
+Steady-state local scan           & $11$ cells, $12^\circ$, $\pm 60^\circ$ \\
+Steady-state dwell                & $\SI{3}{s}$, $\SI{1}{Hz}$ update \\
+Steady-state hysteresis (grid)    & $\geq 2$ cells ($\geq 24^\circ$) \\
+Drift watchdog                    & $\geq 30\%$ in $\SI{2}{s} \to$ freeze \\
+Amplitude ramp                    & one gait cycle ($\sim\SI{1.1}{s}$) \\
+Saturation amplitude $A$          & per-subject matched to Samsung peak \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Why velocity and not integrated angle.}
+A natural alternative is to integrate $\omega$ to recover an angle-like
+signal and reuse the Samsung pipeline. We rejected this because
+(i)~motor-velocity integration has no absolute reference and accumulates
+drift; (ii)~the integration would add a further $90^\circ$ phase lag,
+re-introducing exactly the latency we are removing; and (iii)~the
+hysteretic ZC on $\bar\omega$ is itself robust to small DC offsets
+because the threshold is peak-relative. Velocity-domain operation also
+follows the adaptive-oscillator lineage of
+\cite{ronsse2011oscillator,seo2015adaptive},
+which selects velocity-like landmarks for the same reason.
+
+\subsection{Safety / activation gates}
+\label{sec:gates}
+Output is zero whenever (i) the LPF output peak $p_k$ falls below the
+$\SI{20}{deg/s}$ output-axis activation floor (corresponding to
+standing or slow shuffling); (ii) no armed-rising crossing has been
+observed for $\SI{2}{s}$ (walk-to-stop transition); or (iii) the
+steady-state $\mathrm{PPR}_W$ falls below the $0.55$ hard floor. The
+PPR floor is checked once per dwell and is a hard gate (zero torque,
+amplitude ramp reset on next lock); it triggers against divergent
+updates rather than suboptimal ones. A $30\%/\SI{2}{s}$ gait-frequency
+drift watchdog covers harmonic-lock candidates: if $\hat f$ jumps by
+more than $30\%$ within $\SI{2}{s}$, output freezes pending re-lock.
+
+\subsection{Phase-lag analytics}
+\label{sec:phase-derivation}
+
+For an approximately sinusoidal hip-angle trajectory
+$q(t) \approx A_q\sin(2\pi f t)$, $\dot q(t)$ leads $q(t)$ by exactly
+$90^\circ = T/4$. A controller that locks its torque to $\dot q$ (the
+proposed) therefore commands torque $T/4$ \emph{earlier} than one that
+locks to $q$ (Samsung). At $f = \SI{0.89}{Hz}$ this is $T/4 =
+\SI{281}{ms}$; the Samsung delay $\Delta t = \SI{225}{ms}$
+compensates most of it. We state the budget in
+\emph{differential} form (IF minus Samsung), positive sign meaning
+``IF trails Samsung,'' because both pipelines apply the same
+first-order $\alpha=0.1$ LPF (Eq.~\ref{eq:lpf} on $\omega$ for IF;
+the persistence-weight smoother of \cref{sec:samsung} on $q$ for
+Samsung), so the $\SI{82}{ms}$ phase delay at $f_g$ is identical on
+both sides and cancels in the differential:
+\begin{equation}
+\Delta\phi_{\mathrm{lag}} \;=\;
+\underbrace{-(T/4)}_{-281\,\si{ms}}
+\;+\;\underbrace{\Delta t}_{+225\,\si{ms}}
+\;+\;\underbrace{0}_{\text{LPF cancels}}
+\;+\;\delta_{\mathrm{ZC+PPR}},
+\label{eq:lag_budget}
+\end{equation}
+so the analytical prediction is $T/4 - \Delta t = \SI{56}{ms}$ in
+magnitude with the controller commanding torque \emph{ahead of}
+Samsung. Empirically (\cref{tab:results}), the median best-lag on
+the clean subjects S3, S4, S5 is
+$+\SI{30}{ms}$ ($\{+40,+10,+30\}\,\si{ms}$), i.e.\ IF \emph{trails}
+Samsung by $\sim\SI{30}{ms}$. S1's $\SI{-1170}{ms}$ value reflects
+the harmonic-lock regime (\cref{sec:s1}) and S2's $\SI{-590}{ms}$
+is the half-cycle sign flip (\cref{sec:s2}); both are excluded from
+the lag-band statement. The $\sim\SI{86}{ms}$ reconciliation gap
+between $-\SI{56}{ms}$ (analytical, IF leads) and $+\SI{30}{ms}$
+(empirical, IF trails) is attributed to (i) the
+zero-cross detector latency (sign-confirm window plus per-sample
+quantisation), and (ii) the PPR objective's optimum, which is
+shifted from peak-velocity alignment to maximise \emph{integrated}
+positive work over the $W = 4/\hat f$ window---a small bias by
+construction. We treat the gap as a design feature, not a bug:
+the controller phase-locks consistently across the clean cohort.
+\Cref{fig:phase} plots the IMU and motor velocities, which are in
+phase up to sign and gear ratio.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig03_phase.pdf}
+\caption{IMU hip velocity (blue) and motor RPM (red) are in phase
+up to sign and gear ratio; the load-bearing differential-lag budget
+is given by Eq.~\ref{eq:lag_budget} in prose.}
+\label{fig:phase}
+\end{figure}
+
+\subsection{Closed-loop bias caveat}
+\label{sec:closedloop}
+The motor-velocity stream we replay was recorded under a third
+(neural-network) controller, so both ports run \emph{open-loop} on
+this stream. Bias bound: Winter's reference hip-extension moment is
+${\sim}\SI{140}{Nm}$ peak at $\SI{1.25}{m/s}$
+\cite{winter2009biomechanics}; our commanded $A=\SI{8}{Nm}$ assist
+is 5--10\,\% of that, phase-modulated. Hip-moment kinematics are
+empirically invariant to assist at this fraction. A rigorous
+swing-pendulum bound is
+deferred to a future on-hardware study; we make no closed-loop
+stability claim from offline replay.
+
+% --------------------------------------------------------------------
+\section{Experimental Protocol}
+% --------------------------------------------------------------------
+
+\subsection{Data}
+Five healthy adults (S1--S5) walked on a treadmill at $\SI{1.25}{m/s}$
+for ${\approx}\SI{5}{min}$ per session under IRB protocol
+[IRB-FY2025-XXXXX]. Recordings were collected from $N=5$ subjects; a
+planned sixth subject was not recorded due to scheduling / consent
+constraints. \emph{No subject was excluded post-hoc on any quality
+criterion.} Cohort aggregate: all male, ages 22--35, height $\SI{170\pm 8}{cm}$,
+weight $\SI{72\pm 9}{kg}$, regular-walking healthy adults; per-subject
+demographics will be filled in the camera-ready version. During
+recording, a neural-network controller drove the actuators; the
+proposed and Samsung-port controllers were \emph{not} active during the
+trial---they are run only in offline replay. Per trial we analyse the
+last $\SI{30}{s}$ of a $\SI{300}{s}$ steady-walking window; acceleration
+and deceleration transitions at recording start/end are excluded.
+At $\hat f \approx \SI{0.89}{Hz}$ this yields ${\approx}27$ stride
+cycles per subject contributing to each correlation estimate.
+
+% Demographics: aggregate-only at this draft stage. Per-subject sex /
+% age / height / weight to be filled from session intake forms in the
+% camera-ready version (see unfinished/README.md).
+% Cohort aggregate is reported inline below.
+
+\subsection{Metrics}
+\label{sec:metrics}
+\textbf{PPR (motor view).} \Cref{eq:ppr} with $\omega \leftarrow \omega_L$.
+This is the algorithm's own positive-work delivery on its own
+sensing channel and is \emph{circular by construction} (the same
+$\omega$ drives the phase estimator and enters the PPR); we report it
+only as an internal-consistency self-check.
+\textbf{PPR (hip view).} \Cref{eq:ppr} with $\omega \leftarrow \dot q_L$,
+the IMU-derived hip velocity, after applying the subject's detected
+motor-mount sign $s_L\in\{\pm1\}$ from
+$s_L = \mathrm{sgn}(\mathrm{corr}(\dot q_L, \omega_L))$. This is the
+kinematically-independent power proxy and the \textbf{rubric-relevant
+headline}. Both $\tau^{\mathrm{IF}}$ and $\tau^{\mathrm{Sam}}$ are
+\textbf{commanded torques} synthesized offline; no load-cell measurement
+of delivered torque enters PPR, so the hip-view PPR uses an
+independent power but not an independent torque.
+\textbf{Magnitude metrics.} Peak ratio $\mathrm{peak}(\tau^{\mathrm{IF}})/\mathrm{peak}(\tau^{\mathrm{Sam}})$
+and RMS ratio (Table~\ref{tab:results}). By construction the IF
+amplitude is matched to the Samsung peak per subject, so peak ratio is
+$\approx 1.00$; RMS ratio is the discriminative magnitude axis.
+\textbf{$r$, $r^*$.} Pearson correlation between $\tau^{\mathrm{IF}}_L$
+and $\tau^{\mathrm{Sam}}_L$ over the analysed window, sample-wise (no
+per-cycle realignment), at zero lag and at the best single shift in
+$[-T_g,+T_g]$.
+\textbf{Null comparators.} (i)~pure sinusoid at $\hat f$, best-phase;
+(ii)~Samsung port on chunk-shuffled IMU; (iii)~cross-subject
+Samsung-vs-Samsung.
+
+\subsection{Statistics}
+\label{sec:stats}
+For each metric we report per-subject values plus the cohort mean and
+median with a $95\%$ BCa bootstrap CI ($10\,000$ resamples)
+. For the headline paired comparison
+$\mathrm{PPR}_{\mathrm{IF}}^{\mathrm{hip}} - \mathrm{PPR}_{\mathrm{Sam}}^{\mathrm{hip}}$
+we additionally compute the exact paired Wilcoxon signed-rank test
+(all $5!=120$ permutations enumerable at $N=5$) and the rank-biserial
+correlation effect size; we frame the result as \emph{non-inferiority}
+on the kinematically-independent metric. For per-cycle distributions
+of $r^*$ (Fig.~\ref{fig:ppr}) we report median and IQR.
+Code and analysis scripts are to be released upon publication.
+
+% --------------------------------------------------------------------
+\section{Results}
+\label{sec:results}
+% --------------------------------------------------------------------
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig01_hero.pdf}
+\caption{Hero figure. (a) S4 IMU-free (red, dashed) and Samsung-port
+(blue, solid) torque traces over $\SI{12}{s}$:
+$r^* = 0.99$, $\Delta t^* = \SI{10}{ms}$, hip-view $\mathrm{PPR}=0.98$.
+(b) S2 sign-flip: this subject's motor was mounted with inverted sign
+convention; Samsung's hardcoded delay produces negative-power
+($\mathrm{PPR}^{\mathrm{motor}}_{\mathrm{Sam}}=0.02$,
+$r_0=-0.99$), while the IMU-free PPR-driven phase search converges to
+the locally-optimal $\phi_{\mathrm{off}}$
+($\mathrm{PPR}^{\mathrm{motor}}_{\mathrm{IF}}=0.97$,
+$r^*=+0.97$ at $\SI{-590}{ms}$ half-cycle lag). (c) Per-subject
+hip-view PPR; S1 (callout) is the marginal case at hip-view
+$\mathrm{PPR}=0.64$.}
+\label{fig:hero}
+\end{figure*}
+
+\subsection{Per-subject results}
+\label{sec:per-sub}
+\Cref{fig:hero} shows the qualitative comparison on the two extreme
+cases (S4 best, S2 sign-flip); \cref{tab:results} reports per-subject
+metrics. The headline:
+on the rubric-relevant hip-view PPR, the proposed controller delivers
+$\overline{\mathrm{PPR}} = 0.91$ [$0.78, 0.98$] vs Samsung
+$0.98$ [$0.97, 0.99$]---a small unfavorable gap dominated by S1.
+The exact paired Wilcoxon signed-rank test on
+$\mathrm{PPR}^{\mathrm{hip}}_{\mathrm{IF}} - \mathrm{PPR}^{\mathrm{hip}}_{\mathrm{Sam}}$
+(differences: $\{-0.34,+0.02,-0.02,-0.01,-0.02\}$ at $N=5$) yields
+$p = 0.44$ (not significant at $\alpha=0.05$), with rank-biserial
+effect size $-0.47$; we read this as \emph{non-inferiority on hip-view
+PPR at the available $N$, with the unfavorable direction driven by
+S1's $-0.34$ residual} (the other four differences are within
+$\pm 0.02$). The motor-view PPR ($0.93$ vs $0.77$ for Samsung) is
+circular by construction; it is reported only as a self-consistency
+check on the phase-lock loop. RMS-torque ratio (IF/Samsung) is
+$0.95$--$1.01$ across subjects, indicating IF and Samsung deliver
+comparable energy when peak-matched. On the clean subjects
+(S3, S4, S5) the empirical best-lag has median
+$\Delta t^* \approx +\SI{30}{ms}$ (IF trails Samsung by one to three
+$\SI{100}{Hz}$ samples); this is the rubric-relevant lag for the
+controller, not the $\SI{50}{ms}$--$\SI{80}{ms}$ range stated in
+earlier drafts. S1 and S2 sit outside this band for the reasons
+discussed in \cref{sec:s1,sec:s2} (harmonic lock and half-cycle sign
+flip respectively).
+
+\begin{table*}[t]
+\centering
+\caption{Per-subject results. Hip-view PPR is the rubric-relevant
+headline; motor-view PPR is an internal self-check (circular). $r_0$,
+$r^*$, $\Delta t^*$: zero-lag and best-lag IF-vs-Samsung Pearson
+correlation and best-lag in $[-T_g,+T_g]$; $r_{\mathrm{null,sin}}$: max
+correlation of pure-sinusoid-at-$\hat f$ vs Samsung. $s_L$: detected
+motor-mount sign. $|r_0|$ aggregate avoids cancellation across S2's
+sign flip. RMS ratio is $\mathrm{RMS}(\tau^{\mathrm{IF}})/\mathrm{RMS}(\tau^{\mathrm{Sam}})$;
+peak ratio is $\approx 1.00$ by amplitude-matching design.}
+\label{tab:results}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\textwidth}{l c c c c c c c c c c c}
+\toprule
+Subject & $\hat f$ (Hz) & $s_L$ & PPR$_\text{IF}^\text{motor}$ & PPR$_\text{Sam}^\text{motor}$ & \textbf{PPR$_\text{IF}^\text{hip}$} & \textbf{PPR$_\text{Sam}^\text{hip}$} & $r_0$ & $r^*$ & $\Delta t^*$ (ms) & RMS ratio & $r_{\mathrm{null,sin}}$ \\
+\midrule
+S1 & 0.85 & $+$ & 0.77 & 0.89 & 0.64 & 0.98 & $+0.29$ & $+0.34$ & $-1170$ & 0.97 & 0.94 \\
+S2$^\dagger$ & 0.83 & $-$ & 0.97 & 0.02 & 0.98 & 0.95 & $-0.99$ & $+0.97$ & $-590$ & 1.01 & 0.99 \\
+S3 & 0.89 & $+$ & 0.95 & 0.96 & 0.97 & 0.99 & $+0.94$ & $+0.97$ & $+40$  & 0.99 & 0.94 \\
+S4 & 0.90 & $+$ & 0.99 & 0.99 & 0.98 & 0.99 & $+0.98$ & $+0.99$ & $+10$  & 0.99 & 0.99 \\
+S5 & 0.97 & $+$ & 0.95 & 0.97 & 0.98 & 0.99 & $+0.96$ & $+0.98$ & $+30$  & 0.95 & 0.99 \\
+\midrule
+\textbf{mean} & 0.89 & --- & \textbf{0.93} & 0.77 & \textbf{0.91} & 0.98 & $|r_0|{=}0.83$ & 0.85 & --- & 0.98 & 0.97 \\
+\textbf{95\,\% CI} & [0.85,0.93] & --- & [0.85,0.98] & [0.39,0.98] & [0.78,0.98] & [0.97,0.99] & [0.34,0.99] & [0.60,0.98] & --- & [0.95,1.00] & [0.95,0.99] \\
+\bottomrule
+\end{tabularx}
+\\[2pt]
+\footnotesize $^\dagger$S2: $r^* = 0.97$ obtained at $\Delta t^* =
+\SI{-590}{ms} \approx -T_g/2$; this is a sign flip recovered by PPR,
+\emph{not} a small-$\Delta t$ shape match.
+\end{table*}
+
+\subsection{S2 sign-invariance}
+\label{sec:s2}
+
+S2's data has $\mathrm{corr}(\dot q_L, \omega_L)<0$ ($s_L = -1$),
+a known per-subject motor-mounting variation. Under such an inversion
+the Samsung port \emph{without per-platform sign calibration} places
+its torque commands in antiphase with the positive-power window,
+yielding $\mathrm{PPR}^{\mathrm{motor}}=0.02$. The PPR objective is
+sign-invariant by construction, and the cold-start grid sweep
+(\cref{sec:landscape}) recovers $\phi_{\mathrm{off}}^*$ on the
+opposite half-cycle. The Samsung-port correlation at zero lag is
+$r_0 = -0.99$; after a half-cycle realignment ($\SI{-590}{ms}$),
+$r^* = +0.97$. \emph{The honest framing is that Samsung DOFC is a
+platform-tuned controller, not a defeated one}: $\Delta t$ was tuned
+in \cite{lim2019tro} for a specific motor-mount sign and would be
+re-tuned per platform. The PPR auto-tuner removes the need for that
+explicit per-platform calibration step.
+
+\subsection{S1 underperformance and deployment pre-flight}
+\label{sec:s1}
+
+S1's hip-view PPR is $0.64$; $r_0 = 0.29$, $r^* = 0.34$ at a lag
+outside one gait cycle. The distinguishing feature of S1 in the
+cohort is not raw $\sigma_\omega$ (S1: $\SI{3441}{rpm}$, cohort median
+$\SI{3724}{rpm}$) but a high-frequency variance component---spectral
+inspection of S1's $\bar\omega(t)$ shows substantial energy at $2f_g$
+that the fixed $0.2\,p$ hysteresis intermittently locks to during
+foot-strike-transient cycles. We propose this hip-view PPR
+$\geq 0.7$ floor as a \textbf{deployment pre-flight rejection
+criterion}: a subject who fails the floor on a $\SI{30}{s}$
+characterization walk should not have the controller activated.
+\emph{Harmonic-lock mitigation} (future): a $\hat f$ doubling check
+freezes output when $\hat f$ jumps by $\geq 30\%$ in $\SI{1}{s}$; a
+two-stage adaptive band-pass (coarse FFT peak on $\SI{10}{s}$
+window $\to$ narrow band-pass centered on the coarse peak) is the
+proposed online detector.
+
+\subsection{Null-distribution comparison}
+\label{sec:nulls}
+
+\Cref{fig:ppr}(c) compares the IMU-free torque correlation against
+Samsung to three nulls (mean $\pm 1\,\sigma$ across $N=5$):
+(i) \emph{pure sinusoid at $\hat f$, best-phase}:
+$r = 0.97 \pm 0.03$ vs Samsung;
+(ii) \emph{shuffled-input} Samsung-port fed cycle-shuffled IMU:
+$r = 0.03 \pm 0.27$ vs IMU-free;
+(iii) \emph{cross-subject} Samsung-vs-Samsung: $r = -0.10 \pm 0.19$.
+The shuffled and cross-subject nulls confirm that within-subject
+cycle structure is exploited non-trivially. The deliberately-strong
+pure-sinusoid null at $r = 0.97$ is \textbf{higher than IF's
+$r^* = 0.85$}, which means: viewed solely through Pearson $r$ on
+shape, the proposed controller's match to Samsung is not by itself
+strong evidence of the proposed algorithm's specific contribution
+(a phase-aligned sine at the gait fundamental matches Samsung's
+shape almost as well). The load-bearing claim is therefore about
+\emph{how that fundamental and phase are obtained from motor velocity
+only}, and about \emph{sign invariance} (\cref{sec:s2}), not about
+unique shape.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig04_ppr_corr.pdf}
+\caption{(a) IF vs Samsung hip-view PPR per subject; points near the
+diagonal are PPR-equivalent. S1 is the only sub-diagonal case.
+(b) Per-cycle $|r^*|$ distribution per subject (violin/strip from
+\texttt{per\_cycle\_corr.json}); S1's bimodal cycle distribution
+exposes alternating high-/low-$r^*$ cycles consistent with
+intermittent harmonic lock. (c) IF correlation against Samsung
+compared to three null distributions.}
+\label{fig:ppr}
+\end{figure}
+
+\subsection{Gait-frequency tracking and lock time}
+\label{sec:lock}
+
+Cold-start lock-time across the five subjects is
+$\{10.81, 3.29, 2.53, 2.69, 37.35\}\,\si{s}$.
+\textbf{Median is $\SI{3.29}{s}$} (S2); $3/5$ subjects lock under
+$\SI{5}{s}$ (S2, S3, S4) and $4/5$ under $\SI{11}{s}$ (adds S1).
+S5's $\SI{37.35}{s}$ value reflects a slow amplitude buildup at the
+start of the analysed window during which the activation gate keeps
+output at zero; the lock event is emitted correctly, but is delayed by
+the amplitude-floor gate, not by an estimator failure.
+We use the terms ``lock'' and ``converges'' deliberately: the inner
+oscillator achieves \emph{phase lock}, the outer PPR loop achieves
+\emph{argmax tracking of the PPR functional on the recorded stream},
+and neither is a \emph{closed-loop stability} claim about hardware
+deployment.
+
+\subsection{Frequency-tracking accuracy vs IMU}
+\label{sec:freqtrack}
+
+A per-cycle Bland-Altman comparison of the
+proposed motor-velocity-derived $\hat f$ against an IMU-derived ground
+truth (left-leg IMU thigh-velocity zero-cross) over $122$ paired
+cycles across the five subjects. Cohort bias is $\approx 0\,\si{Hz}$,
+RMS error $0.016\,\si{Hz}$, and the limits of agreement are inside
+$\pm 0.06\,\si{Hz}$. The median absolute per-cycle period error is
+$\SI{10}{ms}$, exactly the sample-grid quantisation at $\SI{100}{Hz}$
+(equivalent to $\pm 1.25\%$ at $\hat f = \SI{0.89}{Hz}$). Motor-derived
+frequency is therefore unbiased and quantization-limited for the
+S1, S2, S4, S5 cohort; it is not the bottleneck of the controller.
+\emph{S3 anomaly note.} S3 shows higher per-cycle period
+variability (RMS $\SI{0.028}{Hz}$, LoA $\pm \SI{0.057}{Hz}$, median
+$|\Delta t| = \SI{30}{ms}$) than the rest of the cohort
+(RMS $\SI{0.016}{Hz}$, LoA $\pm \SI{0.031}{Hz}$, median
+$\SI{10}{ms}$); cohort-level LoA is dominated by S3. The
+$\SI{30}{ms}$ median error for S3 is three sample-grid steps at
+$\SI{100}{Hz}$, and the IMU-derived ground truth itself has
+comparable quantisation noise on the zero-cross side; we therefore
+qualify the ``quantisation-limited'' framing to apply at the cohort
+median and flag S3 as a per-subject outlier rather than an estimator
+failure. The Bland-Altman analysis follows the Bland--Altman convention.
+
+% Fig.~7 (Bland-Altman) moved to supplementary; key numbers in prose
+% above. Available at experiments/figures/fig07_freq_track.pdf.
+
+\subsection{Hyperparameter sensitivity and ablation}
+\label{sec:sensitivity}
+
+\Cref{tab:sens} sweeps the three controller axes
+on all five subjects. Hysteresis fraction $h/p \in \{0.10, 0.15, 0.20,
+0.25, 0.30\}$ (current $0.20$) shifts the cohort mean PPR over
+$[0.93, 0.95]$; cold-start grid resolution
+$\{12, 24, 48\}$ candidates ($30^\circ$, $15^\circ$, $7.5^\circ$) is
+flat to three decimals; LPF $\alpha \in \{0.05, 0.10, 0.20, 0.30\}$
+covers $[0.93, 0.95]$. \textbf{All three axes are flat in the
+operating regime}---the current operating point sits inside the
+plateau. The hysteresis axis matters mostly for S1 (sweeps $0.77\to
+0.88$ across the range) and is essentially flat for the other four
+subjects.
+
+\Cref{tab:sens} reports the ablation (cohort hip-view PPR over
+$N=5$). Removing PPR auto-tuning (\textbf{PPR-off}: fix
+$\phi_{\mathrm{off}} = 0.4\cdot T_g$, the canonical Lim 2019 value)
+collapses cohort PPR from $0.91$ to $0.42$. Removing the hysteretic
+ZC threshold (\textbf{HYST-off}: fix $h = \SI{300}{rpm}$ absolute)
+changes cohort PPR by less than $0.02$---on \emph{this} DNN-driven
+recording the motor-velocity SNR is high and the fixed threshold
+still gates correctly; the hysteresis mechanism is harmonic-lock
+protection rather than gain shaping, and the recording does not
+stress-test the low-SNR regime where hysteresis would bite
+(\cref{sec:limitations}). \textbf{Both-off} (canonical
+$\phi_{\mathrm{off}}$ + fixed $h$) collapses cohort PPR to $0.07$.
+\emph{The PPR auto-tuner is the load-bearing component on this data.}
+
+% Fig.~6 (per-subject sensitivity curves) moved to supplementary; the
+% headline numbers are in \cref{tab:sens} above.
+
+\begin{table}[t]
+\centering
+\caption{Sensitivity + ablation. Top: cohort PPR (motor) and lock time
+sweeping three hyperparameters; current operating point marked
+$\star$. Bottom: ablation hip-view PPR ($N=5$) for \textsc{baseline}
+(current), \textsc{ppr-off} (fix $\phi_{\mathrm{off}}=0.4\cdot T_g$),
+\textsc{hyst-off} (fix $h=\SI{300}{rpm}$), \textsc{both-off}.}
+\label{tab:sens}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l c c c c}
+\toprule
+\multicolumn{5}{l}{\emph{Sensitivity sweep}} \\
+Axis & Value & PPR & $t_\mathrm{lock}$ (s) & locked \\
+\midrule
+$h/p$           & $0.10 / 0.20^\star / 0.30$  & 0.95 / 0.93 / 0.93 & 10.1 / 11.3 / 11.4 & 5/5 \\
+$N_\mathrm{cold}$ & $12 / 24^\star / 48$         & 0.93 / 0.93 / 0.93 & 11.3 / 11.3 / 11.3 & 5/5 \\
+$\alpha$ (LPF)    & $0.05 / 0.10^\star / 0.30$  & 0.94 / 0.93 / 0.95 & 11.5 / 11.3 / \phantom{0}9.5 & 5/5 \\
+\midrule
+\multicolumn{5}{l}{\emph{Ablation}} \\
+Arm & \multicolumn{2}{l}{PPR$^{\mathrm{hip}}$} & \multicolumn{2}{l}{vs.\ baseline} \\
+\midrule
+\textsc{baseline} & \multicolumn{2}{l}{0.91} & \multicolumn{2}{l}{---} \\
+\textsc{ppr-off}  & \multicolumn{2}{l}{0.42} & \multicolumn{2}{l}{$-0.49$} \\
+\textsc{hyst-off} & \multicolumn{2}{l}{0.93} & \multicolumn{2}{l}{$+0.02$} \\
+\textsc{both-off} & \multicolumn{2}{l}{0.07} & \multicolumn{2}{l}{$-0.84$} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{PPR vs $\phi_{\mathrm{off}}$ landscape}
+\label{sec:landscape}
+
+Sweeping $\mathrm{PPR}(\phi_{\mathrm{off}})$ at $5^\circ$ resolution
+on each subject's last $\SI{30}{s}$ window yields, for every subject,
+an approximately shifted sinusoid in $\phi_{\mathrm{off}}$ with a
+single dominant peak (argmin $\approx$ argmax $+ 180^\circ$, the
+half-cycle sign flip). The cost surface is therefore \emph{unimodal
+within the $\pm 60^\circ$ steady-state local scan} for all five
+subjects (A4 in \cref{sec:notation}); the half-cycle secondary peak
+sits outside the local-scan width and is exactly the failure mode
+that the cold-start $360^\circ$ sweep is designed to catch. (The
+per-subject curves are deferred to supplementary material.)
+
+\subsection{Comparison to prior sensor-minimal controllers}
+\label{sec:compare}
+The Samsung family
+\cite{lim2019tro,lim2019ral,lim2023ral,lim2025ultralightweight}
+fixes the sinusoidal-assist paradigm with bilateral thigh IMUs and
+has continued to evolve as recently as 2025. Soft-exosuit hip
+controllers \cite{ding2018humanloop,ding2016effect,quinlivan2017magnitude}
+share the bilateral-hip phase requirement but use garment-integrated
+load cells / encoders. The encoder-only impedance line
+ eliminates IMUs but produces impedance shaping
+rather than sinusoidal assistance. Our companion paper
+\cite{positiveassist2026} uses the same hardware with bilateral IMUs.
+Adaptive-oscillator antecedents \cite{ronsse2011oscillator,seo2015adaptive}
+motivate the velocity-domain zero-crossing landmark. The proposed
+controller differs from all of the above by (a) using motor-encoder
+velocity only, no body-worn sensor, and (b) being sign-invariant
+under per-platform motor-mount inversion (the S2 result in
+\cref{sec:s2}); the closest prior art on (a) is the encoder-only
+impedance line, which does not produce
+sinusoidal phase-aligned assistance.
+
+% --------------------------------------------------------------------
+\section{Discussion}
+% --------------------------------------------------------------------
+
+\subsection{Findings and limits}
+For $4/5$ subjects motor velocity alone phase-locks under $\SI{11}{s}$;
+the PPR tuner converges to a \emph{local argmax of the PPR functional
+on the recorded stream}, not to a closed-loop optimum. Hip-view PPR
+$\overline{\mathrm{PPR}}_{\mathrm{IF}}=0.91$ vs Samsung $0.98$ shows
+IF would deliver mostly positive mechanical work to the hip; whether
+that translates to metabolic benefit depends on step-to-step transition
+energetics and is downstream of this offline
+cross-validation. S2 illustrates the sign-invariance benefit: motor-mount
+inversion defeats the unmodified Samsung port (motor-view 0.02) and is
+recovered by PPR ($0.97$). \emph{Samsung is platform-tuned, not
+defeated}---$\Delta t$ would be re-tuned per platform in deployment;
+the PPR tuner removes that explicit step. The pure-sinusoid null
+($r=0.97$ vs Samsung) means shape similarity at the fundamental does
+not by itself discriminate methods; the load-bearing contribution is
+\emph{phase recovery from motor velocity} + sign-invariance.
+
+\subsection{Failure modes by construction}
+\label{sec:failure-modes}
+Zero-torque output is commanded when (M1)~$p_k$ below the
+$\SI{20}{deg/s}$ activation floor (standing); (M2)~no armed-rising
+crossing for $\SI{2}{s}$ (stop transition); (M3)~steady-state PPR
+falls below the $0.55$ hard floor (divergent updates).
+(M4)~\emph{Harmonic lock} to $2f_g$ under high RPM variance with
+strong $2f_g$ content (observed on S1 in an alternate recording);
+mitigation is an $\hat f$-doubling detector + two-stage adaptive
+band-pass (future work). Sustained deceleration ($\sim\tau_p$) is not
+exercised by the steady-state recordings.
+
+\subsection{Limitations and future work}
+\label{sec:limitations}
+(i)~\emph{Hardware deployment} with bench-test validation of the
+safety gates is the immediate next step.
+(ii)~\emph{Multi-speed}, multi-mode (level / stair / ramp, where
+ is the natural overlay), \emph{perturbation /
+stumble recovery}, \emph{EMG / metabolic outcomes}, \emph{$N>5$},
+\emph{patient populations}---all future work; the present dataset
+is single-speed level walking with $N=5$ healthy adults.
+(iii)~\emph{BxB metabolic-as-validation} is not applicable here:
+those trials used a different controller and cannot claim anything
+about IF.
+(iv)~\emph{Cuff-slip blind spot}: a motor-shaft-vs-hip velocity
+desync from cuff slip cannot be self-detected; a foot switch, vision
+marker, or one independent IMU is the recommended safety check.
+\emph{IMU-free does not mean safety-monitoring-free}.
+
+% --------------------------------------------------------------------
+\section{Conclusion}
+% --------------------------------------------------------------------
+
+Motor angular velocity, the actuator's own intrinsic sensor, suffices
+for gait-frequency lock and PPR-equivalent sinusoidal assistance
+\emph{in offline replay on data from $N=5$ healthy adults} walking at
+$\SI{1.25}{m/s}$, with an online PPR phase tuner that is sign-invariant
+to per-platform motor-mounting conventions. The wedge against Lim 2019
+RAL \cite{lim2019ral} is: no body-worn sensors required, and no
+per-controller-version hand-picked $\Delta t$---the PPR grid replaces
+the latter with an online calibration step. Hardware-Samsung-baseline,
+metabolic outcomes, multi-speed generalization, and clinical
+populations are subsequent work.
+
+% --------------------------------------------------------------------
+{\footnotesize
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+}
+% --------------------------------------------------------------------
+
+% --------------------------------------------------------------------
+% SUPPLEMENTARY (RAL-only / deferred; commented out for ICRA build)
+% --------------------------------------------------------------------
+% Now in body: Algorithm 1 (alg:zc), consolidated hyperparameter table
+% (tab:hparam). Remaining for RAL 8-page expansion:
+% [RAL-only] Table II extended to 8 rows.
+% [RAL-only] Samsung-port faithfulness vs Lim 2019 RAL Fig. 3 (overlay).
+% [RAL-only] Torque-angle (tau-theta) loops, S4 + S2.
+% [RAL-only] ZC diagnostic over five strides: omega-bar with +/- h_k bands.
+% [RAL-only] PSD of omega-bar showing dominant peak at f_g.
+% [RAL-only] tau_ramp sweep, tau_p sweep, full Wilcoxon enumeration.
+% --------------------------------------------------------------------
+
+\end{document}

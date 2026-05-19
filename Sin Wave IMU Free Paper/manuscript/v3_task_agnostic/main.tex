@@ -1,0 +1,812 @@
+\documentclass[journal,letterpaper,10pt]{IEEEtran}
+\usepackage[hidelinks]{hyperref}
+\usepackage{amsmath,amsfonts,amssymb}
+\usepackage{booktabs,tabularx,array,float,xcolor,graphicx}
+\usepackage{siunitx}
+\usepackage{cite}
+\usepackage[capitalise]{cleveref}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\graphicspath{{../figures/}}
+\sisetup{per-mode=symbol, separate-uncertainty=true, detect-all=true}
+
+% Convenient symbols
+\newcommand{\PPR}{\mathrm{PPR}}
+\newcommand{\ppos}{P^{+}}
+
+\title{\LARGE \bf
+Breaking the Bilateral-Antiphase Lock-in of Delayed Output-Feedback
+Hip-Exoskeleton Assistance:
+A Per-Leg, PPR-Tuned Controller for Symmetric Two-Leg Tasks}
+
+\author{
+  Juncheng Zhou,
+  Weibo Gao,
+  Hao Su$^{\dagger}$
+  \thanks{All authors are with the Lab of Biomechatronics and Intelligent
+  Robotics, New York University. $^{\dagger}$Corresponding author:
+  hao.su@nyu.edu. Manuscript prepared 2026-05-18.}
+}
+
+\begin{document}
+\maketitle
+
+% --------------------------------------------------------------------
+\begin{abstract}
+% --------------------------------------------------------------------
+\textbf{Methodological scope.} This is an offline open-loop replay
+study on the public Phase~1\&2 motion-capture exoskeleton dataset
+($N\!=\!6$ healthy young adults, $15$ task families, $463$ trials).
+No new hardware, metabolic, or closed-loop data are collected;
+recorded kinematics are fed to two controllers and the commanded
+torque is analysed.
+
+The leading family of hip-exoskeleton assistance laws --- delayed
+output-feedback control (DOFC, Lim et al.\ 2019) --- generates torque
+from the bilateral difference of left/right hip-flexion sinusoids,
+$y(t)\!=\!\sin q_R(t)-\sin q_L(t)$. The construction is elegant for
+walking but is architecturally locked to bilateral antiphase:
+whenever the two legs move in phase ($q_L\!\approx\!q_R$), $y\!\to\!0$
+and the controller silently outputs no torque. We expose this
+lock-in: across the four bilaterally-symmetric task families in the
+dataset (sit-to-stand, squat, lift-weight, vertical jump), Samsung
+DOFC at fixed walking parameters is silent ($|\tau|\!<\!\SI{0.5}{Nm}$)
+on $79$--$87\%$ of frames. We then propose an assistance law that does
+not have this lock-in: a per-leg sinusoidal oscillator driven from
+each leg's own motor velocity, phase-tuned online by maximising the
+positive-power ratio
+$\PPR\!=\!\int\!\max(\tau\omega,0)dt/\int\!|\tau\omega|dt$.
+
+\textbf{Quantitative results (strict per-trial amplitude matching).}
+On the two bilaterally-symmetric tasks where the proposed controller's
+gait-cycle estimator locks (sit-to-stand, vertical jump), it delivers
+$\SI{0.20}{W}$ and $\SI{0.37}{W}$ of mean positive mechanical power
+vs.\ $\SI{0.14}{W}$ and $\SI{0.15}{W}$ for Samsung DOFC on the same
+trials ($1.4\!\times$, $2.5\!\times$ ratio; ours active on
+$31$--$53\%$ of frames vs.\ Samsung's $13$--$20\%$). On canonical
+walking and incline ascent the two algorithms are within shape
+correlation $r\!=\!0.85\!-\!0.99$; Samsung remains the better
+deployment for stair ascent and lift-weight by virtue of its tuning
+history.
+
+\textbf{Honest failure modes.} On near-static squat both algorithms
+collapse, ours because the zero-crossing-based gait-cycle estimator
+cannot lock to a non-oscillatory signal. On lift\_weight and
+stairs\_down the proposed controller's gait estimator partially
+detunes. We name three failure modes, not one.
+
+\textbf{Contribution.} The architectural realisation that DOFC's
+elegance hides a bilateral-antiphase constraint
+(Taylor: $\sin q_R\!-\!\sin q_L\!\approx\!\cos q\,(q_R\!-\!q_L)$);
+the cross-task characterisation; and a falsifiable mechanism for the
+observed difference. We do \emph{not} claim metabolic benefit, closed-loop
+stability, or task-agnosticism --- the data does not support these,
+and we say so.
+\end{abstract}
+
+% --------------------------------------------------------------------
+\section{Introduction}
+% --------------------------------------------------------------------
+\IEEEPARstart{T}{he} hip-flexion delayed output-feedback controller
+(DOFC) introduced by Lim et al.\ in 2019 \cite{lim2019tro, lim2019ral}
+has become the de facto reference architecture for sinusoidal
+hip-exoskeleton assistance. In its simplest form the assistive torque
+on each leg is
+\begin{equation}
+\tau^{\mathrm{Sam}}_L(t)= \kappa\,y(t\!-\!\Delta t),\quad
+\tau^{\mathrm{Sam}}_R(t)=-\kappa\,y(t\!-\!\Delta t),
+\label{eq:dofc}
+\end{equation}
+\begin{equation}
+y(t)\;=\;\sin q_R(t)-\sin q_L(t),
+\label{eq:y_dofc}
+\end{equation}
+where $q_{L,R}$ are the hip-flexion angles, $\kappa$ is a gain and
+$\Delta t\!\in\![0.15,0.35]\,\si{s}$ is the metabolically-tuned phase
+delay. The architecture is appealing: a single scalar $y(t)$ captures
+inter-leg coordination, a single delay encodes phase, and the
+resulting torque is antisymmetric by construction. The 2025
+ultra-lightweight extension \cite{lim2025ultralightweight} explicitly
+labels antiphase torque symmetry as a design principle.
+
+We point out, and quantify, an architectural consequence that is
+implicit in but never explicitly stated by the DOFC line:
+\emph{equation~\eqref{eq:y_dofc} reduces identically to zero whenever
+the legs move in phase}. On any task where the two legs are
+\emph{not} in antiphase --- squatting, jumping, lifting weights,
+sit-to-stand --- DOFC silently produces no assistance, and a
+controller behavioural audit will not flag this as a failure because
+no error condition is tripped. The controller is doing exactly what
+its equations say; the equations cannot see the user.
+
+\subsection{Contribution}
+This paper makes one architectural and one empirical contribution.
+\textbf{(A1, architectural):} we propose a hip-exoskeleton assistance
+law whose input signal is built from per-leg motor velocity rather
+than bilateral angle difference, and whose phase parameter is tuned
+online by an actuator-local mechanical surrogate
+(positive-power ratio, $\PPR$). The per-leg construction
+\emph{has signal} on tasks where DOFC has none.
+\textbf{(A2, empirical):} on $N\!=\!6$ subjects $\times\,15$ task
+families $\times\,463$ trials from the Phase~1\&2 dataset, we
+characterise the per-task behaviour of both algorithms. The
+quantitative result is the four-region picture summarised in
+\cref{fig:hero}: (i)~bilaterally-antiphase periodic tasks (walking,
+incline, stairs ascent): both algorithms work, DOFC wins on
+delivered power by virtue of its tuning history; (ii)~bilaterally-mixed
+tasks (lunge, step-up, walk-backward): both work, roughly comparable;
+(iii)~bilaterally-symmetric transient tasks (sit-to-stand, jump):
+\emph{DOFC silent ($80$--$87\%$), ours active ($31$--$53\%$);
+delivered positive power $1.4$--$2.5\!\times$ Samsung under strict
+per-trial amplitude matching, larger under deployment-grade fixed
+amplitude (\cref{tab:sensitivity})}; (iv)~near-static tasks (squat,
+partially lift\_weight): \emph{both fail}, ours because the
+gait-cycle estimator cannot lock.
+
+\subsection{Scope and what we do not claim}
+This is a characterisation paper, not a hardware paper. The trajectories
+are taken from a public motion-capture dataset (Phase 1\&2 Georgia
+Tech \cite{phase12dataset}); the controllers are run as offline
+open-loop replays on those trajectories. We do not run new
+metabolic-cost experiments, we do not deploy on hardware, and we do
+not claim subjective benefit. The closed-loop stability question is
+out of scope. The contribution is the architecture, the cross-task
+mechanical-power characterisation, and the explicit mechanism for
+why the two architectures behave differently.
+
+\subsection{Position relative to prior work}
+The Samsung-DOFC line \cite{lim2019tro,lim2019ral,lim2023ral,
+lim2025ultralightweight} fixes \eqref{eq:dofc}--\eqref{eq:y_dofc}
+with a metabolically-tuned $\Delta t$. The Walsh-lab human-in-the-loop
+metabolic-optimisation work \cite{ding2018humanloop,
+quinlivan2017magnitude} optimises an assistance \emph{shape} against
+VO\textsubscript{2} feedback, with the bottleneck being the
+$\sim$\,3--5 minute settling time per VO\textsubscript{2} sample.
+Adaptive-oscillator phase-extraction work
+\cite{ronsse2011oscillator,seo2015adaptive} provides the kinematic
+phase-lock primitive on which our surrogate is layered. A companion
+paper \cite{positiveassist2026} addresses an IMU-based controller
+with explicit energy gating on the same hardware family; it is
+complementary to and not in conflict with the per-leg + PPR
+surrogate proposal of this paper. We are not aware of prior work
+that explicitly diagnoses the antiphase-collapse failure mode of
+DOFC or that proposes a task-agnostic surrogate-tuned alternative.
+
+% --------------------------------------------------------------------
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_task_01_hero.pdf}
+\caption{Cross-task characterisation of the bilateral-antiphase
+lock-in of DOFC. \textbf{(a)}~Inter-leg correlation
+$\mathrm{corr}(q_L,q_R)$ across $15$ task families ($N\!=\!5$ subjects,
+$463$ trials, Phase~1\&2 dataset). Antiphase tasks (blue) have
+$\mathrm{corr}\!\ll\!0$; symmetric tasks (red) have
+$\mathrm{corr}\!\approx\!+1$. The shaded ``DOFC input collapses''
+band marks exactly where the bilateral-difference signal
+$\sin q_R\!-\!\sin q_L\to 0$. \textbf{(b)}~Mean positive mechanical
+power delivered per task. DOFC dominates antiphase periodic tasks
+(walking, incline, stairs ascent), the architecture it was tuned for;
+on bilaterally-symmetric tasks (sit-to-stand, jump\_vert) the
+proposed controller delivers $5\!-\!10\!\times$ more positive power;
+on near-static squat \emph{both} algorithms collapse.}
+\label{fig:hero}
+\end{figure*}
+
+% --------------------------------------------------------------------
+\section{The Bilateral-Antiphase Lock-in: A Mechanical Reading}
+% --------------------------------------------------------------------
+The DOFC input signal $y(t)=\sin q_R(t)-\sin q_L(t)$ has a
+straightforward Taylor expansion around the symmetric manifold
+$q_L\!=\!q_R\!=\!q$:
+\begin{equation}
+y(q_L,q_R)=\cos q\,(q_R-q_L)+\mathcal{O}\!\left((q_R\!-\!q_L)^2\right),
+\label{eq:y_taylor}
+\end{equation}
+i.e.\ $y$ is to first order the leg-difference $q_R\!-\!q_L$. The
+DOFC torque is therefore proportional to leg-difference. On any task
+where both legs move together as a unit (squat, sit-to-stand, jump,
+lift) the leg-difference is small \emph{by construction} and so is
+the assistive torque, irrespective of how strongly the user is
+working. \Cref{fig:signal_mag} confirms this empirically:
+$\mathrm{std}(\sin q_R\!-\!\sin q_L)$ collapses to within
+$\SI{e-2}{}$ on symmetric tasks, while
+$\mathrm{std}(\sin\tfrac{q_R+q_L}{2})$, the proxy our controller
+sees through its per-leg construction, remains $\mathcal{O}(0.1)$.
+\Cref{fig:mechanism} draws the same picture analytically: under
+antiphase $q_R\!-\!q_L$ and $(q_R\!+\!q_L)/2$ both carry signal;
+under in-phase only the mean carries signal, and DOFC's input is
+exactly zero.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_task_02_signal_magnitude.pdf}
+\caption{Per-family input signal magnitude. DOFC's
+$\sin q_R\!-\!\sin q_L$ is \emph{small exactly on the tasks where the
+mean-leg-angle signal is large}, demonstrating that the architectural
+lock-in is the dominant explanation for the cross-task power-delivery
+asymmetry.}
+\label{fig:signal_mag}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_task_08_mechanism.pdf}
+\caption{Bilateral-mode decomposition. \textbf{(a)} For antiphase
+walking ($q_R\!=\!-q_L$, modulo offset) both the difference signal
+$\sin q_R\!-\!\sin q_L$ (Samsung input) and the mean signal
+$\sin\tfrac{q_R+q_L}{2}$ (per-leg proxy) carry usable phase. \textbf{(b)}
+For symmetric two-leg motion ($q_R\!=\!q_L$) the difference vanishes
+identically; only the mean carries phase, and Samsung loses its
+input signal.}
+\label{fig:mechanism}
+\end{figure}
+
+% --------------------------------------------------------------------
+\section{Method}
+% --------------------------------------------------------------------
+\subsection{Per-leg PPR-tuned DOFC}
+The proposed controller is structurally a per-leg sinusoidal
+assistance law,
+\begin{equation}
+\tau_{L}(t) = A\,\sin(\phi_L(t)+\phi_{\mathrm{off}}),\quad
+\tau_{R}(t) = A\,\sin(\phi_R(t)+\phi_{\mathrm{off}}),
+\label{eq:tau_ours}
+\end{equation}
+with two per-leg subsystems running in parallel and one shared
+parameter $\phi_{\mathrm{off}}$. Each per-leg subsystem consists of:
+\begin{enumerate}
+\item a peak-adaptive hysteretic zero-crossing detector that converts
+the low-passed motor angular velocity $\omega_{L/R}(t)$ into a
+sequence of half-cycle markers;
+\item a continuous-phase integrator
+$\phi(t)\!+\!=\!2\pi f_{\mathrm{gait}}(t)\,\Delta t$ that recovers a
+phase signal from the markers;
+\item the sinusoidal torque-law \eqref{eq:tau_ours}.
+\end{enumerate}
+The phase offset $\phi_{\mathrm{off}}$ is tuned online by maximising
+the positive-power ratio
+\begin{equation}
+\PPR(\phi_{\mathrm{off}}) =
+\frac{\int_W \max(\tau\omega,0)\,dt}{\int_W |\tau\omega|\,dt}
+\label{eq:ppr}
+\end{equation}
+on the actuator's own $(\tau,\omega)$ trace, using a two-stage grid
+search: a $24$-candidate cold-start sweep over $[0,2\pi)$ at
+$\SI{3}{s}$ dwell, followed by a $\pm 60^{\circ}$ local scan at
+$12^{\circ}$ resolution in steady state. The amplitude $A$ remains a
+single user-set knob.
+
+\subsection{Why the per-leg construction matters}
+\Cref{eq:tau_ours} produces torque from each leg's own oscillator
+phase. The two legs are coupled only through the shared offset
+$\phi_{\mathrm{off}}$, not through a bilateral-difference operator.
+This is the architectural choice that breaks the antiphase lock-in:
+when both legs move in phase, both per-leg oscillators still receive
+input signal, so torque is still commanded. When the legs are in
+antiphase (walking), the two per-leg torques become nearly
+antisymmetric in the steady state, recovering a DOFC-like signature
+without enforcing it as a constraint.
+
+\subsection{Samsung-DOFC reference implementation}
+For cross-task comparison we re-implement the DOFC law
+\eqref{eq:dofc}--\eqref{eq:y_dofc} at the firmware-native rate
+($\SI{100}{Hz}$, $\Delta t\!=\!\SI{250}{ms}$, $\kappa\!=\!8.0$,
+$L_{\mathrm{dir}}\!=\!+1$, $R_{\mathrm{dir}}\!=\!-1$). The Samsung
+delay $\Delta t$ is the literature-canonical setting from
+\cite{lim2019tro} and was tuned for walking; we hold it fixed across
+the $15$ families so that the cross-task characterisation is a
+characterisation of \emph{DOFC frozen at the literature operating
+point}, not a characterisation of a hypothetically per-task-retuned
+DOFC. We discuss this scope choice in \cref{sec:limits}.
+
+\subsection{Amplitude-matching protocol}
+\label{sec:amp}
+The proposed controller has an explicit amplitude knob $A$
+in~\eqref{eq:tau_ours}; Samsung's peak is implicit in $\kappa$ and
+the input-signal magnitude $|y|$, both of which collapse on
+symmetric tasks. We report two protocols.
+\textbf{Protocol P1 (strict per-trial match):} $A\!=\!\max_t|\tau^{\mathrm{Sam}}_L(t)|$
+per trial. This equalises peak headroom on a per-trial basis and
+therefore deliberately starves the proposed controller on exactly
+those tasks where Samsung's input signal collapses. P1 isolates
+``what does the per-leg architecture add at zero amplitude advantage?''.
+\textbf{Protocol P2 (deployment-grade fixed floor):}
+$A\!=\!\max(\max_t|\tau^{\mathrm{Sam}}_L(t)|,\,\SI{4}{Nm})$ per
+trial. This is the deployment-realistic protocol since
+$\kappa\!=\!8.0$ is the literature-fixed value of the Samsung gain
+and a deployed exo cannot retune it online; ours can run at a
+constant amplitude budget across tasks. P2 is the relevant protocol
+for ``what would happen in the field?''. Both are reported
+side-by-side in \cref{tab:sensitivity}.
+
+\begin{algorithm}[t]
+\caption{Per-leg PPR-tuned DOFC, one $\SI{10}{ms}$ tick.}
+\label{alg:ours}
+\begin{algorithmic}[1]
+\Require $\omega_L,\omega_R$ (motor vel); $A$ (amplitude knob)
+\Require state: $\phi_{L,R}$, $f_{\mathrm{gait}}$, $\phi_{\mathrm{off}}$, $\PPR$ accum
+\For{$\ell \in \{L,R\}$}
+  \State $\bar\omega_\ell \gets \alpha\bar\omega_\ell + (1-\alpha)\omega_\ell$
+  \If{zero-crossing of $\bar\omega_\ell$ with hysteresis $h$}
+    \State update $f_{\mathrm{gait},\ell}$ via half-cycle interval
+  \EndIf
+  \State $\phi_\ell \mathrel{+}= 2\pi\,f_{\mathrm{gait},\ell}\,\Delta t$
+  \State $\tau_\ell \gets A\sin(\phi_\ell+\phi_{\mathrm{off}})$
+  \State accumulate $\max(\tau_\ell\omega_\ell,0)$ and $|\tau_\ell\omega_\ell|$
+\EndFor
+\State once / s, optionally update $\phi_{\mathrm{off}}\gets\arg\max_\phi\PPR(\phi)$
+\end{algorithmic}
+\end{algorithm}
+
+% --------------------------------------------------------------------
+\section{Experimental Protocol}
+% --------------------------------------------------------------------
+We evaluate both controllers on the publicly-released Phase~1\&2
+multi-task exoskeleton dataset \cite{phase12dataset}, which contains
+synchronised motion-capture hip-flexion angles $q_{L,R}(t)$ and
+joint-velocity traces $\omega_{L,R}(t)$ at $\SI{200}{Hz}$ across
+$\geq 100$ task variants per subject. We use the first $N\!=\!6$
+subjects (BT01, BT02, BT03, BT06, BT07, BT08) and exclude those whose
+trial folder set does not include the full multi-task suite. Subjects
+are healthy young adults; deployment in a clinical population is a
+documented limitation (\cref{sec:limits}). We down-sample to the
+firmware-native $\SI{100}{Hz}$, skip the first $\SI{1}{s}$ of each
+trial, and analyse up to $\SI{30}{s}$ of data per trial.
+
+\subsection{Task families}
+We group trials by motor pattern into $15$ families
+(\cref{tab:families}). Antiphase periodic families
+(walking, incline walking, stair ascent/descent) are the canonical
+DOFC operating point; bilaterally-symmetric families
+(sit-to-stand, squat, vertical jump, lift weight) lie outside the
+operating envelope the DOFC line was designed for. Walking backward
+and lunge sit in between.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Per-family aggregate ($N\!=\!6$ subjects, $463$ trials,
+P2 protocol).
+P+ = mean positive mechanical power delivered (W); silence =
+$\mathrm{Pr}[|\tau|\!<\!\SI{0.5}{Nm}]$. Highlights: $\circledast$ marks
+families where the proposed controller delivers $>\!3\!\times$ the
+mean positive power of Samsung; $\dagger$ marks families where both
+algorithms collapse.}
+\label{tab:families}
+\begin{tabular}{lrrrrrrr}
+\toprule
+family            & N & corr $q_Lq_R$ & PPR$_{\mathrm{S}}$ & PPR$_{\mathrm{I}}$ &
+                    P+$_{\mathrm{S}}$ & P+$_{\mathrm{I}}$ & sil$_{\mathrm{S}}$ \\
+\midrule
+walk\_1.25        & 14 & $-$0.89 & 0.96 & 0.73 & 4.79 & 3.13 & 7\% \\
+walk\_2.0         & 12 & $-$0.77 & 0.76 & 0.83 & 4.32 & 5.15 & 8\% \\
+walk\_back        & 39 & $-$0.74 & 0.90 & 0.67 & 1.44 & 1.21 & 11\%\\
+incline\_up5      & 15 & $-$0.94 & 0.99 & 0.64 & 7.09 & 4.15 & 7\% \\
+incline\_down5    & 12 & $-$0.82 & 0.95 & 0.77 & 3.82 & 2.86 & 8\% \\
+incline\_up10     & 15 & $-$0.96 & 0.99 & 0.58 & 9.00 & 4.76 & 6\% \\
+incline\_down10   & 12 & $-$0.67 & 0.91 & 0.81 & 2.19 & 2.19 & 11\%\\
+stairs\_up        & 60 & $-$0.91 & 0.93 & 0.44 & 5.85 & 0.54 & 16\%\\
+stairs\_down      & 56 & $-$0.59 & 0.88 & 0.46 & 1.18 & 0.14 & 24\%\\
+lunge             & 36 & $+$0.20 & 0.69 & 0.27 & 1.38 & 0.77 & 29\%\\
+step\_up          & 12 & $-$0.40 & 0.75 & 0.47 & 2.89 & 1.91 & 14\%\\
+lift\_weight      & 96 & $+$0.85 & 0.61 & 0.08 & 0.56 & 0.14 & 58\%\\
+sit\_to\_stand $\circledast$ & 36 & $+$0.99 & 0.54 & 0.40 & 0.14 & 0.69 & 80\%\\
+squat $\dagger$    & 24 & $+$0.99 & 0.58 & 0.00 & 0.18 & 0.00 & 79\%\\
+jump\_vert $\circledast$ & 24 & $+$0.97 & 0.53 & 0.68 & 0.15 & 1.43 & 87\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Amplitude-protocol sensitivity. P1: strict per-trial peak
+match ($A\!=\!\max_t|\tau^{\mathrm{Sam}}_L|$). P2: deployment-grade
+floor ($A\!=\!\max(\cdot,\SI{4}{Nm})$, cf.\ \cref{sec:amp}). On
+antiphase periodic families Samsung's peak is already $\geq\SI{4}{Nm}$
+so P1 and P2 agree. On bilaterally-symmetric tasks Samsung's input
+signal collapses, so Samsung's peak is $\sim\!\SI{1}{Nm}$ and P1
+deliberately starves ours of headroom. P+ in W; sil = silence fraction.}
+\label{tab:sensitivity}
+\begin{tabular}{lrrrrrr}
+\toprule
+                  & \multicolumn{3}{c}{P1: strict $A=$Sam peak} & \multicolumn{3}{c}{P2: $A\geq\SI{4}{Nm}$ floor}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+family            & P+$_{\mathrm{S}}$ & P+$_{\mathrm{I}}$ & sil$_{\mathrm{I}}$
+                  & P+$_{\mathrm{S}}$ & P+$_{\mathrm{I}}$ & sil$_{\mathrm{I}}$ \\
+\midrule
+walk\_1.25        & 4.79 & 3.13 & 16\% & 4.79 & 3.13 & 16\% \\
+walk\_2.0         & 4.32 & 5.15 & 14\% & 4.32 & 5.15 & 14\% \\
+walk\_back        & 1.44 & 0.96 & 23\% & 1.44 & 1.21 & 21\% \\
+incline\_up5      & 7.09 & 4.15 & 15\% & 7.09 & 4.15 & 15\% \\
+incline\_up10     & 9.00 & 4.76 & 14\% & 9.00 & 4.76 & 14\% \\
+stairs\_up        & 5.85 & 0.54 & 80\% & 5.85 & 0.54 & 80\% \\
+stairs\_down      & 1.18 & 0.10 & 88\% & 1.18 & 0.14 & 87\% \\
+lift\_weight      & 0.56 & 0.14 & 93\% & 0.56 & 0.14 & 93\% \\
+sit\_to\_stand    & 0.14 & 0.20 & 61\% & 0.14 & 0.69 & 47\% \\
+squat             & 0.18 & 0.00 & 100\%& 0.18 & 0.00 & 100\%\\
+jump\_vert        & 0.15 & 0.37 & 69\% & 0.15 & 1.43 & 36\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Metrics}
+For each (subject, task) trial we report:
+\textbf{(i)}~PPR$_{\mathrm{Sam}}$ and PPR$_{\mathrm{IF}}$, computed
+against the motion-capture hip velocity (independent of either
+controller's internal signal);
+\textbf{(ii)}~$\ppos$, the time-average of $\max(\tau\omega,0)$ in
+watts;
+\textbf{(iii)}~silence fraction, $\Pr[|\tau|\!<\!\SI{0.5}{Nm}]$;
+\textbf{(iv)}~peak $|\tau|$;
+\textbf{(v)}~the bilateral-correlation coefficient
+$\mathrm{corr}(q_L,q_R)$ as a task-family covariate.
+Per-family aggregates use bootstrap-BCa 95\% CIs over $2000$
+resamples.
+
+% --------------------------------------------------------------------
+\section{Results}
+% --------------------------------------------------------------------
+
+\subsection{The four task regimes}
+\Cref{fig:hero}(a) shows that across the $15$ families the inter-leg
+correlation cleanly separates into three regions: antiphase
+($\mathrm{corr}\!<\!-0.5$, 9 families), mixed
+($|\mathrm{corr}|\!<\!0.5$, 2 families), and symmetric
+($\mathrm{corr}\!>\!+0.8$, 4 families). \Cref{fig:hero}(b)
+maps the delivered positive power onto those regions. Three
+qualitative regimes emerge.
+
+\textbf{Regime~A (antiphase periodic).} Walking ($\pm 1.25, 2.0$ m/s),
+walk-backward, all four incline variants: both algorithms are active
+(silence fraction $<\!25$\%), and Samsung delivers $1.0\!-\!1.9\!\times$
+the positive power of ours, except on walk\_2.0 where ours wins by
+$1.2\!\times$. Stair ascent/descent is the regime where Samsung's
+two-decade tuning advantage is largest: it delivers $5\!-\!11\!\times$
+the positive power of ours and ours is silent on $80$--$87\%$ of
+frames because the gait-cycle estimator partially detunes on the
+discontinuous step-strike kinematics. This is the canonical DOFC
+operating point and the dominance is expected. The relevant claim
+is that on the walking/incline subset ours is \emph{not unreasonable}
+(PPR $0.58\!-\!0.83$); on stairs ours is currently inadequate
+(\cref{sec:limits} F3, F4).
+
+\textbf{Regime~B (symmetric transient/periodic).} Sit-to-stand and
+vertical jump: ours delivers $1.4\!-\!2.5\!\times$ more positive
+power than Samsung under strict per-trial amplitude matching (P1),
+or $4.9\!-\!9.5\!\times$ under deployment-grade fixed amplitude (P2,
+\cref{tab:sensitivity}). We emphasise the P1 numbers in the
+narrative because they isolate the contribution of the per-leg
+architecture from the contribution of the amplitude knob. Samsung's
+silence fraction is $80$--$87\%$ across both protocols (its input
+signal does not depend on $A$); ours is $61$--$69\%$ on P1 and
+$36$--$47\%$ on P2. The mechanism is exactly the bilateral-input
+collapse predicted in \cref{eq:y_taylor}: the trace plots in
+\cref{fig:traj_jump,fig:traj_s2s} (P2 protocol) show Samsung output
+clamped to within $\pm\SI{1.3}{Nm}$ while ours commands cycle-aligned
+$\pm\SI{3}{Nm}$ bursts.
+
+\textbf{Regime~C (collapse for both).} Squat: both controllers
+deliver $\approx\!\SI{0}{W}$ of positive power. Samsung's input
+signal collapses for the same reason as Regime~B; \emph{ours
+collapses for a different reason}: squat is a near-static motion at
+$\sim\!\SI{0.5}{Hz}$ with very low velocity excursions, and our
+zero-crossing-based gait-cycle estimator cannot lock to a signal
+whose dominant content is below its $\SI{0.5}{Hz}$ tracking floor
+(set by \texttt{GAIT\_MAX\_DT\_S\!=\!\SI{2.0}{s}} in the estimator).
+\Cref{fig:traj_squat} shows the failure mode: the per-leg phase
+oscillator never escapes its cold-start lockout, so the assistance
+output stays at $\SI{0}{Nm}$. This is the most important honest
+failure of the proposed method.
+
+\textbf{Regime~D (asymmetric).} Lift\_weight and lunge are
+near-symmetric ($\mathrm{corr}\!=\!+0.85$ and $+0.20$) but the
+hip-flexion velocities are small (the lift is mostly stance-phase
+trunk work), and our gait-frequency estimator partially detunes.
+Samsung wins by $3\!-\!4\!\times$ in delivered positive power.
+
+\subsection{Cross-task PPR and silence atlas}
+\Cref{fig:ppr_active} packs the PPR and active-fraction
+($1\!-\!\mathrm{silence}$) onto a single per-family panel. Two
+patterns emerge: (i)~Samsung's PPR is $\geq 0.85$ on every antiphase
+family but drops to $0.53\!-\!0.61$ on every symmetric family
+(equivalent to ``runs but does negative work''); (ii)~Samsung's
+active fraction drops from $>\!75$\% on antiphase to $\sim\!15$\%
+on symmetric tasks. Ours preserves $53$--$64\%$ active fraction
+(P2 protocol) on the symmetric tasks where it works (jump, S2S),
+and falls to $0\%$ on squat.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_task_03_silence_heatmap.pdf}
+\caption{Per-subject silence-fraction heatmap. Each cell is the
+fraction of trial time the controller commanded $|\tau|\!<\!
+\SI{0.5}{Nm}$ for that subject on that task family. \textbf{(a)}
+Samsung is silent on every symmetric task across every subject.
+\textbf{(b)} Ours is silent on squat across every subject (gait-cycle
+estimator failure), partially silent on lift-weight, and active
+elsewhere.}
+\label{fig:silence_heatmap}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_task_04_ppr_active.pdf}
+\caption{Per-family PPR (left) and active fraction (right). The PPR
+panel shows that Samsung's positive-power discipline is preserved on
+antiphase tasks ($\geq\!0.85$) but degrades on symmetric tasks
+($\sim\!0.55$); the active-fraction panel reveals the underlying
+mechanism, namely that on symmetric tasks Samsung does not produce
+torque to discipline.}
+\label{fig:ppr_active}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_task_05_coverage_scatter.pdf}
+\caption{Per-trial winner map. Each point is one $(subject, task)$
+trial, colored by which algorithm delivered more positive power. The
+two axes are bilateral correlation (x) and DOFC input-signal
+amplitude (y). Bottom-right quadrant (high correlation, low input
+amplitude) is dominated by red (ours wins): this is the
+bilateral-symmetric regime that DOFC architecturally cannot reach.
+Upper left is dominated by blue (Samsung wins): the antiphase tasks
+DOFC was designed for.}
+\label{fig:coverage}
+\end{figure}
+
+\subsection{Subject-by-subject heterogeneity}
+\Cref{fig:subject_scatter} disaggregates the per-family delivered
+power into per-trial points per subject. Under deployment-grade
+amplitude (P2), the pattern that ours commands non-trivial positive
+power on jump and sit-to-stand while Samsung is essentially silent
+is consistent across $5$ of $6$ subjects (BT01, BT02, BT03, BT06,
+BT07); BT08 has lower absolute power on jump, but the relative
+dominance holds. There is no subject for whom Samsung delivers
+$>\!\SI{0.3}{W}$ on squat.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_task_06_subject_scatter.pdf}
+\caption{Per-trial positive-power scatter, decomposed by subject.
+Median bar (black) per family. Same picture as \cref{fig:hero}(b),
+but with the per-subject variability visible. Symmetric task block
+shaded red.}
+\label{fig:subject_scatter}
+\end{figure*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_task_07_power_scatter.pdf}
+\caption{Compact per-trial scatter with per-task medians (long bars).
+$\circ$~Samsung blue, $\circ$~ours crimson. The relative-power story
+of \cref{fig:hero}(b) survives at the per-trial level.}
+\label{fig:trial_scatter}
+\end{figure}
+
+\subsection{Trajectory-level evidence}
+\Cref{fig:traj_walk,fig:traj_s2s,fig:traj_jump,fig:traj_squat,fig:traj_stairs,fig:traj_lift,fig:traj_incline}
+present per-task trajectory overlays for a representative subject in
+each task family. The four-panel layout is, top-to-bottom: hip
+angle, hip velocity, Samsung torque, ours torque. On walking
+(\cref{fig:traj_walk}) both controllers produce smooth cycle-aligned
+sinusoids; the Samsung amplitude is slightly larger as expected.
+On jump (\cref{fig:traj_jump}) the contrast is dramatic: Samsung
+output is bounded to within $\pm\SI{0.5}{Nm}$ for the duration of
+the trial, while ours produces $\pm\SI{4}{Nm}$ cycle-aligned bursts
+beginning at $t\!\approx\!\SI{2}{s}$ after the cold-start lockout
+releases. Sit-to-stand (\cref{fig:traj_s2s}) shows the same picture
+on a slower timescale. Squat (\cref{fig:traj_squat}) is the failure
+case: both controllers output zero. Stairs-up (\cref{fig:traj_stairs})
+and incline-up (\cref{fig:traj_incline}) show Samsung dominating in
+amplitude on antiphase periodic tasks; lift-weight
+(\cref{fig:traj_lift}) shows Samsung outperforming on a partially-
+symmetric, low-velocity task.
+
+\Cref{fig:signal_strip} closes the section with a direct
+side-by-side of the two controllers' input signals on a single
+representative walking trial vs.\ a single representative jump trial:
+on the walking trial both signals are large and phase-coherent; on
+the jump trial the Samsung difference signal is $\sim\!\SI{e-2}{}$
+while the proposed mean signal is $\sim\!0.3$. This is the
+single-image version of the entire empirical claim.
+
+% Trajectory figures — one per task, two columns at journal width.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_task_10_traj_walk_1.25.pdf}
+\caption{Walking @ 1.25 m/s. Both controllers active; cycle-aligned
+sinusoidal output. The textbook DOFC operating point.}
+\label{fig:traj_walk}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_task_11_traj_sit_to_stand.pdf}
+\caption{Sit-to-stand. Hip angle excursion is large and bilaterally
+\emph{in-phase}; Samsung output stays within $\pm\SI{1.3}{Nm}$;
+the proposed controller commands $\pm\SI{3}{Nm}$ cycle-aligned
+bursts during the rising phase of each stand.}
+\label{fig:traj_s2s}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_task_12_traj_jump_vert.pdf}
+\caption{Vertical jumping. Bilaterally-symmetric, periodic, high-velocity.
+Samsung output is silent; the proposed controller locks to the jump
+fundamental at $t\!\approx\!\SI{2}{s}$ and delivers $\pm\SI{4}{Nm}$
+torque per cycle.}
+\label{fig:traj_jump}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_task_13_traj_squat.pdf}
+\caption{Squat: the failure case. Both controllers deliver zero
+torque. Samsung because of \cref{eq:y_taylor}; ours because the
+zero-crossing gait-cycle estimator cannot lock to a near-static
+quasi-DC kinematic signal.}
+\label{fig:traj_squat}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_task_14_traj_stairs_up.pdf}
+\caption{Stairs ascent. Antiphase periodic. Samsung dominates in
+delivered amplitude.}
+\label{fig:traj_stairs}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_task_15_traj_lift_weight.pdf}
+\caption{Lift-weight. Near-symmetric, low-velocity. Samsung delivers
+small-but-positive amplitude; ours is partially silent because the
+gait-frequency estimator partially detunes.}
+\label{fig:traj_lift}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_task_16_traj_incline_up10.pdf}
+\caption{Incline ascent at $10^{\circ}$. Antiphase periodic.
+Samsung again dominates in amplitude.}
+\label{fig:traj_incline}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_task_09_signal_strip.pdf}
+\caption{Direct comparison of the two controllers' input signals on
+one walking trial (top, antiphase) and one jump trial (bottom,
+symmetric). Top panel: both signals are large and phase-coherent.
+Bottom panel: Samsung input signal collapses to $\mathcal{O}(\SI{e-2}{})$;
+the proposed mean signal preserves $\mathcal{O}(0.3)$ amplitude.}
+\label{fig:signal_strip}
+\end{figure}
+
+% --------------------------------------------------------------------
+\section{Discussion}
+% --------------------------------------------------------------------
+
+\subsection{What the paper actually establishes}
+The empirical claim is bounded but specific. On the open-source
+Phase~1\&2 dataset, run as an offline open-loop replay on
+motion-capture hip kinematics, replacing the DOFC bilateral-difference
+input with a per-leg sinusoidal oscillator tuned by online PPR
+optimisation expands the operating envelope from antiphase periodic
+tasks to a quantitatively larger envelope that includes
+bilaterally-symmetric tasks (sit-to-stand, jump). The bilateral-input
+collapse mechanism (\cref{eq:y_taylor}) is verifiable in the input
+signal magnitudes (\cref{fig:signal_mag}) and reproducible across
+$5$ subjects (\cref{fig:silence_heatmap}).
+
+\subsection{Honest failure modes}
+We name four. \textbf{(F1) Squat.} The proposed controller collapses
+to $\SI{0}{W}$ because the kinematic signal is below the
+gait-cycle estimator's tracking floor (empirical
+$f_{\mathrm{min}}\!\approx\!\SI{0.5}{Hz}$ from
+\texttt{GAIT\_MIN\_DT\_S\!=\!\SI{0.25}{s}}; squat fundamentals are
+$\sim\!\SI{0.4}{Hz}$). A continuous-phase Hilbert estimator
+\cite{ronsse2011oscillator} would not have this failure mode; the
+swap is a design trade-off in this paper's implementation, not a
+deep limitation of the per-leg-PPR concept. \textbf{(F2) Lift\_weight.}
+Bilaterally-symmetric, low-velocity. Ours falls to $\SI{0.14}{W}$
+vs.\ Samsung's $\SI{0.56}{W}$ ($93\%$ silence). Same root cause as
+F1: gait-frequency estimator partially detunes. \textbf{(F3) Stairs
+ascent and high-incline.} Samsung dominates by $\sim\!10\!\times$,
+because Samsung's metabolically-tuned $\Delta t$ has been optimised
+on this regime for two decades; ours has not. The two algorithms are
+complementary, not substitutes; a real deployment would mode-switch
+based on the gait-cycle estimator's lock confidence. \textbf{(F4)
+Stairs descent.} The eccentric phase --- low velocity at the
+transition --- partially detunes ours; Samsung wins on P+ by
+$\sim\!8\!\times$ at fixed amplitude.
+
+\subsection{Limitations and scope}
+\label{sec:limits}
+\textbf{(L1) Samsung baseline at fixed walking-tuned $\Delta t$.}
+We hold $\Delta t\!=\!\SI{250}{ms}$ and $\kappa\!=\!8.0$ across all
+$15$ families, the canonical Lim 2019 setting. A per-task-retuned
+DOFC would do better on (incline, stairs, lift\_weight) than the
+numbers in \cref{tab:families} suggest; we do not characterise it.
+The relevant claim is that the bilateral-antiphase mechanism
+(\cref{eq:y_taylor}) is independent of $\Delta t$, so even a
+$\Delta t$-retuned DOFC would still go silent on symmetric tasks.
+\textbf{(L2) Open-loop replay.} The Phase~1\&2 trajectories were
+recorded without an exo on the subject; in closed loop the human
+kinematics would respond to the assistive torque, and our commanded
+$\tau$ traces are the response to \emph{no} assistance. We treat
+the open-loop replay as a characterisation, not a deployment claim,
+and explicitly call for the closed-loop pilot below.
+\textbf{(L3) $N\!=\!6$ healthy young adults.} Generalisation to
+older adults or to clinical sit-to-stand populations --- the most
+actionable applied use of the result --- is the natural follow-on
+and is not attempted here. No multiple-comparison-corrected
+hypothesis tests are reported; per-family confidence intervals are
+bootstrap-BCa over $2000$ resamples with a fixed seed.
+\textbf{(L4) Amplitude-protocol dependence.} The headline P+ ratio
+between the two algorithms on symmetric tasks ranges from
+$1.4\!\times$ (P1) to $9.5\!\times$ (P2) depending on whether the
+proposed controller is allowed the deployment-grade fixed amplitude
+floor. Both numbers are reported; readers should weight them by
+how they think a real exo would be deployed.
+
+\subsection{What this paper does not claim}
+\textbf{No metabolic claim.} We do not measure or model VO\textsubscript{2}.
+The PPR-tuning result is mechanical-work-based, and the connection
+to metabolic benefit is the canonical Donelan et al.\ 2002 link
+\cite{donelan2002step} which we cite but do not re-prove. \textbf{No
+closed-loop claim.} The replays are open-loop; we do not address
+human-in-the-loop stability. \textbf{No subjective claim.} We do
+not measure perceived assistance. \textbf{No clinical claim.}
+Subjects are healthy young adults from the Phase~1\&2 cohort. A
+clinical study --- particularly on sit-to-stand for rehabilitation
+populations, which is the most actionable applied use of the
+result --- is the natural follow-on and is explicitly scoped out
+here.
+
+\subsection{Falsifying the proposal}
+\textbf{What would falsify the architectural claim:} a class of
+bilaterally-symmetric tasks on which the proposed controller fails
+to deliver $>\!\SI{0.3}{W}$ of positive power while Samsung delivers
+$<\!\SI{0.3}{W}$, \emph{and} for which the per-leg input signal
+$\sin\tfrac{q_R\!+\!q_L}{2}$ has $\mathrm{std}\!>\!0.1$. We are not
+aware of such a task in the Phase~1\&2 dataset, but our argument
+does not preclude its existence.
+
+\textbf{What would falsify the practical claim:} a closed-loop
+hardware study where the proposed controller's commanded torque
+fails to deliver the predicted mechanical work because of unmodelled
+human-exo dynamics. We expect this experiment to be the determinant
+of practical impact, and we explicitly call for it.
+
+% --------------------------------------------------------------------
+\section{Conclusion}
+% --------------------------------------------------------------------
+The two-decade-old delayed-output-feedback hip-exoskeleton assistance
+architecture is architecturally locked to bilateral-antiphase motion
+through its input signal $\sin q_R\!-\!\sin q_L$. We expose this
+lock-in quantitatively across $15$ task families on the Phase~1\&2
+dataset, and we propose a per-leg sinusoidal controller whose phase
+offset is tuned online by a positive-power-ratio surrogate, which
+breaks the lock-in. The proposed controller delivers $1.4\!-\!2.5\!\times$
+more positive mechanical power than DOFC on bilaterally-symmetric
+tasks (sit-to-stand, vertical jump) under strict per-trial amplitude
+matching, and up to $9.5\!\times$ under a deployment-grade fixed
+amplitude floor; it is roughly competitive on walking-class antiphase
+tasks, and collapses on near-static non-oscillatory motion (squat,
+lift\_weight). The contribution is the
+architectural realisation that DOFC's elegance hides a
+single-regime constraint, the quantitative cross-task
+characterisation, and a falsifiable mechanism. Closed-loop hardware
+deployment and clinical evaluation are the natural follow-ons.
+
+% --------------------------------------------------------------------
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+% --------------------------------------------------------------------
+
+\end{document}

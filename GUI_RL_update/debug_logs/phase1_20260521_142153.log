@@ -1,0 +1,10 @@
+# Phase1 debug log started 2026-05-21T14:21:53.568475
+14:21:53.568 [_tx_params -> SERIAL] algo_byte=0 brand=0 flags=0x0C maxT_raw=0 (0.00Nm) power_on=False rpi_data=0 rpi_head=---- sb=0.00
+14:21:53.668 [uplink] active_algo CHANGED rx=init->0 select=0 pending=0 waiting_ack=False maxT_rx=0.00
+14:22:04.025 [_on_algo_confirm ENTER] select=0 pending=2 dirty=True waiting_ack=False active_rx=0 connected=True power_on=False sb_maxT=0.00
+14:22:04.025 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x0C maxT_raw=0 (0.00Nm) power_on=False rpi_data=1 rpi_head=524c0101 sb=0.00
+14:22:04.169 [uplink] active_algo CHANGED rx=0->2 select=2 pending=2 waiting_ack=True maxT_rx=0.00
+14:22:04.169 [uplink ACK] active_algo=2 matches pending; clearing waiting_ack
+14:22:07.936 [_on_power_toggled ENTER] checked=True sb_now=0.00 _maxT_before_off=15.00 connected=True algo_select=2
+14:22:07.936 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x0C maxT_raw=1500 (15.00Nm) power_on=True rpi_data=1 rpi_head=524c0101 sb=15.00
+14:22:07.942 [_on_power_toggled EXIT]  sb_after=15.00 _maxT_before_off=15.00 btn_checked=True sent=True

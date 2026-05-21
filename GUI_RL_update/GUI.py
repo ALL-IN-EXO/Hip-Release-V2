@@ -9565,11 +9565,28 @@ class MainWindow(QWidget):
                 self._rpi_online = True
                 prev_nn = getattr(self, '_prev_rpi_nn_type', -1)
                 force_rl_status_refresh = False
-                if not self._rpi_status_valid or rpi_blob[3] != prev_nn:
+                pi_was_offline = not self._rpi_status_valid
+                nn_now = rpi_blob[3]
+                # Pi 上线判定（任一成立即视为 Pi 刚接管）：
+                #   a) GUI 第一次拿到合法 Pi 帧（_rpi_status_valid 此前为 False）
+                #   b) nn_type 从 Teensy-native (0xFE) 切到真实 Pi 模型 (0..6)
+                #      —— 这种情形发生在用户曾经用过非 POLICY 算法，rpi_uplink_buf
+                #         里残留着 Teensy 自填的 native 状态，使 _rpi_status_valid
+                #         一直是 True，仅靠 (a) 无法识别 Pi 真正上线
+                pi_just_came_online = (
+                    pi_was_offline
+                    or (prev_nn == 0xFE and nn_now != 0xFE)
+                )
+                if pi_was_offline or nn_now != prev_nn:
                     self._rpi_status_valid = True
-                    self._prev_rpi_nn_type = rpi_blob[3]
+                    self._prev_rpi_nn_type = nn_now
                     self._update_rl_panel_for_nn_type()
                     force_rl_status_refresh = True
+                # Pi 刚接管 —— Pi 端 runtime_scale 会回到启动默认值 1.0，若 GUI 仍处于 Power ON，
+                # 电机会以满 scale 输出，存在安全风险。强制 Power OFF，由用户重新点 Power ON
+                # 来触发 _tx_params 把当前 cfg 同步给 Pi。
+                if pi_just_came_online and self.btn_power.isChecked():
+                    self.btn_power.setChecked(False)
                 self._maybe_update_rl_filter_state_label(now=now, force=force_rl_status_refresh)
 
         if not hasattr(self, "_status_style_cache"):

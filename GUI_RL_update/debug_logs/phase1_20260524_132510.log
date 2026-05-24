@@ -1,0 +1,132 @@
+# Phase1 debug log started 2026-05-24T13:25:10.596078
+13:25:10.596 [_tx_params -> SERIAL] algo_byte=0 brand=0 flags=0x08 maxT_raw=0 (0.00Nm) power_on=False rpi_data=0 rpi_head=---- sb=0.00
+13:25:10.685 [uplink] active_algo CHANGED rx=init->0 select=0 pending=0 waiting_ack=False maxT_rx=0.00
+13:25:33.029 [_tx_params -> SERIAL] algo_byte=0 brand=0 flags=0x09 maxT_raw=0 (0.00Nm) power_on=False rpi_data=0 rpi_head=---- sb=0.00
+13:25:47.805 [_tx_params -> SERIAL] algo_byte=0 brand=0 flags=0x0A maxT_raw=0 (0.00Nm) power_on=False rpi_data=0 rpi_head=---- sb=0.00
+13:25:51.228 [_on_algo_confirm ENTER] select=0 pending=2 dirty=True waiting_ack=False active_rx=0 connected=True power_on=False sb_maxT=0.00
+13:25:51.232 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=0 (0.00Nm) power_on=False rpi_data=1 rpi_head=524c0101 sb=0.00
+13:25:51.531 [uplink] active_algo CHANGED rx=0->2 select=2 pending=2 waiting_ack=True maxT_rx=0.00
+13:25:51.531 [uplink ACK] active_algo=2 matches pending; clearing waiting_ack
+13:25:57.107 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x04 maxT_raw=0 (0.00Nm) power_on=False rpi_data=1 rpi_head=524c0101 sb=0.00
+13:25:58.552 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=0 (0.00Nm) power_on=False rpi_data=1 rpi_head=524c0101 sb=0.00
+13:26:00.276 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x04 maxT_raw=0 (0.00Nm) power_on=False rpi_data=1 rpi_head=524c0101 sb=0.00
+13:26:02.480 [_on_algo_confirm ENTER] select=2 pending=1 dirty=True waiting_ack=False active_rx=2 connected=True power_on=False sb_maxT=0.00
+13:26:02.483 [_tx_params -> SERIAL] algo_byte=1 brand=0 flags=0x04 maxT_raw=0 (0.00Nm) power_on=False rpi_data=0 rpi_head=---- sb=0.00
+13:26:02.622 [uplink] active_algo CHANGED rx=2->1 select=1 pending=1 waiting_ack=True maxT_rx=0.00
+13:26:02.622 [uplink ACK] active_algo=1 matches pending; clearing waiting_ack
+13:26:03.876 [_on_power_toggled ENTER] checked=True sb_now=0.00 _maxT_before_off=15.00 connected=True algo_select=1
+13:26:03.880 [_tx_params -> SERIAL] algo_byte=1 brand=0 flags=0x04 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=0 rpi_head=---- sb=15.00
+13:26:03.880 [_on_power_toggled EXIT]  sb_after=15.00 _maxT_before_off=15.00 btn_checked=True sent=True
+13:26:13.242 [_on_power_toggled ENTER] checked=False sb_now=15.00 _maxT_before_off=15.00 connected=True algo_select=1
+13:26:13.247 [_tx_params -> SERIAL] algo_byte=1 brand=0 flags=0x04 maxT_raw=0 (0.00Nm) power_on=False rpi_data=0 rpi_head=---- sb=0.00
+13:26:13.248 [_on_power_toggled EXIT]  sb_after=0.00 _maxT_before_off=15.00 btn_checked=False sent=True
+13:26:14.398 [_tx_params -> SERIAL] algo_byte=1 brand=0 flags=0x08 maxT_raw=0 (0.00Nm) power_on=False rpi_data=0 rpi_head=---- sb=0.00
+13:26:17.227 [_on_algo_confirm ENTER] select=1 pending=2 dirty=True waiting_ack=False active_rx=1 connected=True power_on=False sb_maxT=0.00
+13:26:17.230 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=0 (0.00Nm) power_on=False rpi_data=1 rpi_head=524c0101 sb=0.00
+13:26:17.361 [uplink] active_algo CHANGED rx=1->2 select=2 pending=2 waiting_ack=True maxT_rx=0.00
+13:26:17.361 [uplink ACK] active_algo=2 matches pending; clearing waiting_ack
+13:26:23.530 [_on_apply_rl_clicked ENTER] rl_dirty=True connected=True algo_select=2 rl_sig=(0.3, 0.0, 4.0, 0, 1, 1, 0, 0)
+13:26:23.532 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=0 (0.00Nm) power_on=False rpi_data=1 rpi_head=524c0101 sb=0.00
+13:26:27.180 [_on_power_toggled ENTER] checked=True sb_now=0.00 _maxT_before_off=15.00 connected=True algo_select=2
+13:26:27.184 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=1 rpi_head=524c0101 sb=15.00
+13:26:27.186 [_on_power_toggled EXIT]  sb_after=15.00 _maxT_before_off=15.00 btn_checked=True sent=True
+13:26:45.588 [_on_apply_rl_clicked ENTER] rl_dirty=True connected=True algo_select=2 rl_sig=(0.4, 0.0, 4.0, 0, 1, 1, 0, 0)
+13:26:45.589 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=1 rpi_head=524c0101 sb=15.00
+13:27:08.805 [_on_apply_rl_clicked ENTER] rl_dirty=True connected=True algo_select=2 rl_sig=(0.4, 0.0, 3.0, 0, 1, 1, 0, 0)
+13:27:08.806 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=1 rpi_head=524c0101 sb=15.00
+13:27:20.545 [_on_power_toggled ENTER] checked=False sb_now=15.00 _maxT_before_off=15.00 connected=True algo_select=2
+13:27:20.549 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=0 (0.00Nm) power_on=False rpi_data=1 rpi_head=524c0101 sb=0.00
+13:27:20.551 [_on_power_toggled EXIT]  sb_after=0.00 _maxT_before_off=15.00 btn_checked=False sent=True
+13:27:59.281 [_on_apply_rl_clicked ENTER] rl_dirty=True connected=True algo_select=2 rl_sig=(0.4, 0.0, 4.0, 0, 1, 1, 0, 0)
+13:27:59.282 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=0 (0.00Nm) power_on=False rpi_data=1 rpi_head=524c0101 sb=0.00
+13:28:00.713 [_on_power_toggled ENTER] checked=True sb_now=0.00 _maxT_before_off=15.00 connected=True algo_select=2
+13:28:00.717 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=1 rpi_head=524c0101 sb=15.00
+13:28:00.718 [_on_power_toggled EXIT]  sb_after=15.00 _maxT_before_off=15.00 btn_checked=True sent=True
+13:28:17.951 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x04 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=1 rpi_head=524c0101 sb=15.00
+13:28:19.256 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=1 rpi_head=524c0101 sb=15.00
+13:28:40.351 [_on_power_toggled ENTER] checked=False sb_now=15.00 _maxT_before_off=15.00 connected=True algo_select=2
+13:28:40.355 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=0 (0.00Nm) power_on=False rpi_data=1 rpi_head=524c0101 sb=0.00
+13:28:40.356 [_on_power_toggled EXIT]  sb_after=0.00 _maxT_before_off=15.00 btn_checked=False sent=True
+13:28:42.453 [_on_algo_confirm ENTER] select=2 pending=1 dirty=True waiting_ack=False active_rx=2 connected=True power_on=False sb_maxT=0.00
+13:28:42.455 [_tx_params -> SERIAL] algo_byte=1 brand=0 flags=0x08 maxT_raw=0 (0.00Nm) power_on=False rpi_data=0 rpi_head=---- sb=0.00
+13:28:42.605 [uplink] active_algo CHANGED rx=2->1 select=1 pending=1 waiting_ack=True maxT_rx=0.00
+13:28:42.605 [uplink ACK] active_algo=1 matches pending; clearing waiting_ack
+13:28:44.760 [_tx_params -> SERIAL] algo_byte=1 brand=0 flags=0x04 maxT_raw=0 (0.00Nm) power_on=False rpi_data=0 rpi_head=---- sb=0.00
+13:28:45.819 [_on_power_toggled ENTER] checked=True sb_now=0.00 _maxT_before_off=15.00 connected=True algo_select=1
+13:28:45.825 [_tx_params -> SERIAL] algo_byte=1 brand=0 flags=0x04 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=0 rpi_head=---- sb=15.00
+13:28:45.827 [_on_power_toggled EXIT]  sb_after=15.00 _maxT_before_off=15.00 btn_checked=True sent=True
+13:28:52.742 [_on_algo_confirm ENTER] select=1 pending=1 dirty=True waiting_ack=False active_rx=1 connected=True power_on=True sb_maxT=15.00
+13:28:52.743 [_tx_params -> SERIAL] algo_byte=1 brand=0 flags=0x04 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=0 rpi_head=---- sb=15.00
+13:28:58.656 [_on_algo_confirm ENTER] select=1 pending=4 dirty=True waiting_ack=False active_rx=1 connected=True power_on=True sb_maxT=15.00
+13:28:58.659 [_tx_params -> SERIAL] algo_byte=4 brand=0 flags=0x04 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=0 rpi_head=---- sb=15.00
+13:28:58.726 [_on_power_toggled ENTER] checked=False sb_now=15.00 _maxT_before_off=15.00 connected=True algo_select=4
+13:28:58.730 [_tx_params -> SERIAL] algo_byte=4 brand=0 flags=0x04 maxT_raw=0 (0.00Nm) power_on=False rpi_data=0 rpi_head=---- sb=0.00
+13:28:58.772 [_on_power_toggled EXIT]  sb_after=0.00 _maxT_before_off=15.00 btn_checked=False sent=True
+13:28:58.825 [uplink] active_algo CHANGED rx=1->4 select=4 pending=4 waiting_ack=True maxT_rx=15.00
+13:28:58.825 [uplink ACK] active_algo=4 matches pending; clearing waiting_ack
+13:29:00.970 [_on_power_toggled ENTER] checked=True sb_now=0.00 _maxT_before_off=15.00 connected=True algo_select=4
+13:29:00.974 [_tx_params -> SERIAL] algo_byte=4 brand=0 flags=0x04 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=0 rpi_head=---- sb=15.00
+13:29:00.975 [_on_power_toggled EXIT]  sb_after=15.00 _maxT_before_off=15.00 btn_checked=True sent=True
+13:29:07.123 [_on_algo_confirm ENTER] select=4 pending=4 dirty=True waiting_ack=False active_rx=4 connected=True power_on=True sb_maxT=15.00
+13:29:07.124 [_tx_params -> SERIAL] algo_byte=4 brand=0 flags=0x04 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=0 rpi_head=---- sb=15.00
+13:29:19.589 [_on_algo_confirm ENTER] select=4 pending=4 dirty=True waiting_ack=False active_rx=4 connected=True power_on=True sb_maxT=15.00
+13:29:19.590 [_tx_params -> SERIAL] algo_byte=4 brand=0 flags=0x04 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=0 rpi_head=---- sb=15.00
+13:29:24.271 [_on_power_toggled ENTER] checked=False sb_now=15.00 _maxT_before_off=15.00 connected=True algo_select=4
+13:29:24.275 [_tx_params -> SERIAL] algo_byte=4 brand=0 flags=0x04 maxT_raw=0 (0.00Nm) power_on=False rpi_data=0 rpi_head=---- sb=0.00
+13:29:24.276 [_on_power_toggled EXIT]  sb_after=0.00 _maxT_before_off=15.00 btn_checked=False sent=True
+13:29:30.274 [_on_algo_confirm ENTER] select=4 pending=4 dirty=True waiting_ack=False active_rx=4 connected=True power_on=False sb_maxT=0.00
+13:29:30.275 [_tx_params -> SERIAL] algo_byte=4 brand=0 flags=0x04 maxT_raw=0 (0.00Nm) power_on=False rpi_data=0 rpi_head=---- sb=0.00
+13:29:31.278 [_on_power_toggled ENTER] checked=True sb_now=0.00 _maxT_before_off=15.00 connected=True algo_select=4
+13:29:31.282 [_tx_params -> SERIAL] algo_byte=4 brand=0 flags=0x04 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=0 rpi_head=---- sb=15.00
+13:29:31.283 [_on_power_toggled EXIT]  sb_after=15.00 _maxT_before_off=15.00 btn_checked=True sent=True
+13:29:46.305 [_on_algo_confirm ENTER] select=4 pending=1 dirty=True waiting_ack=False active_rx=4 connected=True power_on=True sb_maxT=15.00
+13:29:46.308 [_tx_params -> SERIAL] algo_byte=1 brand=0 flags=0x04 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=0 rpi_head=---- sb=15.00
+13:29:46.361 [_on_power_toggled ENTER] checked=False sb_now=15.00 _maxT_before_off=15.00 connected=True algo_select=1
+13:29:46.366 [_tx_params -> SERIAL] algo_byte=1 brand=0 flags=0x04 maxT_raw=0 (0.00Nm) power_on=False rpi_data=0 rpi_head=---- sb=0.00
+13:29:46.420 [_on_power_toggled EXIT]  sb_after=0.00 _maxT_before_off=15.00 btn_checked=False sent=True
+13:29:46.476 [uplink] active_algo CHANGED rx=4->1 select=1 pending=1 waiting_ack=True maxT_rx=15.00
+13:29:46.476 [uplink ACK] active_algo=1 matches pending; clearing waiting_ack
+13:29:47.819 [_on_power_toggled ENTER] checked=True sb_now=0.00 _maxT_before_off=15.00 connected=True algo_select=1
+13:29:47.825 [_tx_params -> SERIAL] algo_byte=1 brand=0 flags=0x04 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=0 rpi_head=---- sb=15.00
+13:29:47.826 [_on_power_toggled EXIT]  sb_after=15.00 _maxT_before_off=15.00 btn_checked=True sent=True
+13:29:53.770 [_on_algo_confirm ENTER] select=1 pending=1 dirty=True waiting_ack=False active_rx=1 connected=True power_on=True sb_maxT=15.00
+13:29:53.771 [_tx_params -> SERIAL] algo_byte=1 brand=0 flags=0x04 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=0 rpi_head=---- sb=15.00
+13:30:09.039 [_on_algo_confirm ENTER] select=1 pending=4 dirty=True waiting_ack=False active_rx=1 connected=True power_on=True sb_maxT=15.00
+13:30:09.042 [_tx_params -> SERIAL] algo_byte=4 brand=0 flags=0x04 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=0 rpi_head=---- sb=15.00
+13:30:09.103 [_on_power_toggled ENTER] checked=False sb_now=15.00 _maxT_before_off=15.00 connected=True algo_select=4
+13:30:09.107 [_tx_params -> SERIAL] algo_byte=4 brand=0 flags=0x04 maxT_raw=0 (0.00Nm) power_on=False rpi_data=0 rpi_head=---- sb=0.00
+13:30:09.148 [_on_power_toggled EXIT]  sb_after=0.00 _maxT_before_off=15.00 btn_checked=False sent=True
+13:30:09.204 [uplink] active_algo CHANGED rx=1->4 select=4 pending=4 waiting_ack=True maxT_rx=15.00
+13:30:09.204 [uplink ACK] active_algo=4 matches pending; clearing waiting_ack
+13:30:11.735 [_on_power_toggled ENTER] checked=True sb_now=0.00 _maxT_before_off=15.00 connected=True algo_select=4
+13:30:11.738 [_tx_params -> SERIAL] algo_byte=4 brand=0 flags=0x04 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=0 rpi_head=---- sb=15.00
+13:30:11.739 [_on_power_toggled EXIT]  sb_after=15.00 _maxT_before_off=15.00 btn_checked=True sent=True
+13:30:35.267 [_on_algo_confirm ENTER] select=4 pending=2 dirty=True waiting_ack=False active_rx=4 connected=True power_on=True sb_maxT=15.00
+13:30:35.270 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x04 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=1 rpi_head=524c0101 sb=15.00
+13:30:35.342 [_on_power_toggled ENTER] checked=False sb_now=15.00 _maxT_before_off=15.00 connected=True algo_select=2
+13:30:35.347 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x04 maxT_raw=0 (0.00Nm) power_on=False rpi_data=1 rpi_head=524c0101 sb=0.00
+13:30:35.398 [_on_power_toggled EXIT]  sb_after=0.00 _maxT_before_off=15.00 btn_checked=False sent=True
+13:30:35.464 [uplink] active_algo CHANGED rx=4->2 select=2 pending=2 waiting_ack=True maxT_rx=15.00
+13:30:35.464 [uplink ACK] active_algo=2 matches pending; clearing waiting_ack
+13:30:40.783 [_on_apply_rl_clicked ENTER] rl_dirty=True connected=True algo_select=2 rl_sig=(0.3, 0.0, 4.0, 0, 1, 1, 0, 0)
+13:30:40.786 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x04 maxT_raw=0 (0.00Nm) power_on=False rpi_data=1 rpi_head=524c0101 sb=0.00
+13:30:42.473 [_on_power_toggled ENTER] checked=True sb_now=0.00 _maxT_before_off=15.00 connected=True algo_select=2
+13:30:42.478 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x04 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=1 rpi_head=524c0101 sb=15.00
+13:30:42.480 [_on_power_toggled EXIT]  sb_after=15.00 _maxT_before_off=15.00 btn_checked=True sent=True
+13:30:44.495 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=1 rpi_head=524c0101 sb=15.00
+13:31:19.820 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x09 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=1 rpi_head=524c0101 sb=15.00
+13:32:14.221 [_on_apply_rl_clicked ENTER] rl_dirty=True connected=True algo_select=2 rl_sig=(0.4, 0.0, 4.0, 0, 1, 1, 0, 0)
+13:32:14.223 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=1 rpi_head=524c0101 sb=15.00
+13:32:35.327 [_on_power_toggled ENTER] checked=False sb_now=15.00 _maxT_before_off=15.00 connected=True algo_select=2
+13:32:35.331 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=0 (0.00Nm) power_on=False rpi_data=1 rpi_head=524c0101 sb=0.00
+13:32:35.333 [_on_power_toggled EXIT]  sb_after=0.00 _maxT_before_off=15.00 btn_checked=False sent=True
+13:33:13.115 [_on_power_toggled ENTER] checked=True sb_now=0.00 _maxT_before_off=15.00 connected=True algo_select=2
+13:33:13.119 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=1 rpi_head=524c0101 sb=15.00
+13:33:13.121 [_on_power_toggled EXIT]  sb_after=15.00 _maxT_before_off=15.00 btn_checked=True sent=True
+13:34:33.419 [_on_apply_rl_clicked ENTER] rl_dirty=True connected=True algo_select=2 rl_sig=(0.45, 0.0, 4.0, 0, 1, 1, 0, 0)
+13:34:33.421 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=1 rpi_head=524c0101 sb=15.00
+13:34:54.850 [_on_apply_rl_clicked ENTER] rl_dirty=True connected=True algo_select=2 rl_sig=(0.5, 0.0, 4.0, 0, 1, 1, 0, 0)
+13:34:54.852 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=1500 (15.00Nm) power_on=True rpi_data=1 rpi_head=524c0101 sb=15.00
+13:38:07.312 [_on_power_toggled ENTER] checked=False sb_now=15.00 _maxT_before_off=15.00 connected=True algo_select=2
+13:38:07.315 [_tx_params -> SERIAL] algo_byte=2 brand=0 flags=0x08 maxT_raw=0 (0.00Nm) power_on=False rpi_data=1 rpi_head=524c0101 sb=0.00
+13:38:07.318 [_on_power_toggled EXIT]  sb_after=0.00 _maxT_before_off=15.00 btn_checked=False sent=True

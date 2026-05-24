@@ -1657,7 +1657,10 @@ class MainWindow(QWidget):
         # Control state
         self._imu_init_request = False
         self._motor_init_request = False
-        self._dir_bits = 0x03
+        # Motor direction preset (一键切换两组，仅影响 Teensy 端电机实际转向，不影响绘图):
+        #   0x02 = DNN preset  (L-, R+)   ← 默认
+        #   0x01 = Other preset (L+, R-)
+        self._dir_bits = 0x02
         self._visual_sign_L = 1
         self._visual_sign_R = 1
         self._brand_request = 0
@@ -3248,12 +3251,13 @@ class MainWindow(QWidget):
         lbl_md = QLabel("Motor:")
         lbl_md.setStyleSheet("font-size:12px; background:transparent;")
         row2.addWidget(lbl_md)
-        self.btn_toggle_L = _dir_btn("L+", "Real L direction (actuator only, plot sign unchanged)")
-        self.btn_toggle_R = _dir_btn("R+", "Real R direction (actuator only, plot sign unchanged)")
-        self.btn_toggle_L.clicked.connect(self._toggle_left_dir)
-        self.btn_toggle_R.clicked.connect(self._toggle_right_dir)
-        row2.addWidget(self.btn_toggle_L)
-        row2.addWidget(self.btn_toggle_R)
+        # 一键切换两组电机方向预设（仅影响 Teensy 端实际电机转向，不参与绘图）：
+        #   DNN   (L-, R+)
+        #   Other (L+, R-)
+        self.btn_motor_mode = _dir_btn("DNN", "Motor direction preset (actuator only, plot unaffected)")
+        self.btn_motor_mode.setFixedWidth(72)
+        self.btn_motor_mode.clicked.connect(self._toggle_motor_mode)
+        row2.addWidget(self.btn_motor_mode)
 
         lbl_vis = QLabel("Visual:")
         lbl_vis.setStyleSheet("font-size:12px; background:transparent;")
@@ -5775,13 +5779,10 @@ class MainWindow(QWidget):
         self._pulse_motor_init_request()
         self.lbl_status.setText(f"Motor Init sent ({cur})")
 
-    def _toggle_left_dir(self):
-        self._dir_bits ^= 0x01
-        self._update_dir_btns()
-        self._tx_params()
-
-    def _toggle_right_dir(self):
-        self._dir_bits ^= 0x02
+    def _toggle_motor_mode(self):
+        # 在两组预设之间切换：DNN (0x02 = L-, R+)  /  Other (0x01 = L+, R-)
+        # 旧版可能残留 0x03/0x00 状态 —— 一律视为 DNN，下一次点击切到 Other
+        self._dir_bits = 0x01 if self._dir_bits == 0x02 else 0x02
         self._update_dir_btns()
         self._tx_params()
 
@@ -5794,24 +5795,23 @@ class MainWindow(QWidget):
         self._update_dir_btns()
 
     def _update_dir_btns(self):
-        lp = "+" if (self._dir_bits & 0x01) else "-"
-        rp = "+" if (self._dir_bits & 0x02) else "-"
-        self.btn_toggle_L.setText(f"L{lp}")
-        self.btn_toggle_R.setText(f"R{rp}")
+        # 电机预设按钮：显示当前哪一组
+        if self._dir_bits == 0x01:
+            self.btn_motor_mode.setText("Other")
+        else:
+            self.btn_motor_mode.setText("DNN")
         vl = "+" if self._visual_sign_L > 0 else "-"
         vr = "+" if self._visual_sign_R > 0 else "-"
         self.btn_visual_L.setText(f"VL{vl}")
         self.btn_visual_R.setText(f"VR{vr}")
 
-        all_orig = (self._dir_bits == 0x03 and
-                   self._visual_sign_L == 1 and self._visual_sign_R == 1)
-        if all_orig:
+        # Badge 只反映视觉翻转状态（电机预设永远是 DNN/Other 之一，不再算作 "Mod"）
+        visual_default = (self._visual_sign_L == 1 and self._visual_sign_R == 1)
+        if visual_default:
             self.badge_original.setText("Original")
             self.badge_original.set_color(C.green)
         else:
             parts = []
-            if not (self._dir_bits & 0x01): parts.append("L")
-            if not (self._dir_bits & 0x02): parts.append("R")
             if self._visual_sign_L < 0: parts.append("vL")
             if self._visual_sign_R < 0: parts.append("vR")
             self.badge_original.setText("Mod:" + ",".join(parts))
@@ -6502,22 +6502,18 @@ class MainWindow(QWidget):
             L_vel, R_vel, gait_freq_hz, *, log_csv=True, power_override=None):
         self._last_gait_freq_hz = float(gait_freq_hz)
         self._last_gait_period_ms = (1000.0 / float(gait_freq_hz)) if float(gait_freq_hz) > 0.01 else 0.0
+        # 电机方向预设 (_dir_bits) 只通过 _tx_params 影响 Teensy 实际发送的扭矩方向，
+        # 不参与 GUI 绘图。绘图只受 _visual_sign 影响（纯视觉翻转，用户手动选）。
         vL, vR = self._visual_sign_L, self._visual_sign_R
 
-        if self._replay_mode:
-            mL = 1
-            mR = 1
-        else:
-            mL = 1 if (self._dir_bits & 0x01) else -1
-            mR = 1 if (self._dir_bits & 0x02) else -1
         self.t_buffer.append(float(t))
 
         self.L_IMU_buf.append(float(L_angle))
         self.R_IMU_buf.append(float(R_angle))
-        self.L_tau_buf.append(float(L_tau) * mL * vL)
-        self.R_tau_buf.append(float(R_tau) * mR * vR)
-        self.L_tau_d_buf.append(float(L_tau_d) * mL * vL)
-        self.R_tau_d_buf.append(float(R_tau_d) * mR * vR)
+        self.L_tau_buf.append(float(L_tau) * vL)
+        self.R_tau_buf.append(float(R_tau) * vR)
+        self.L_tau_d_buf.append(float(L_tau_d) * vL)
+        self.R_tau_d_buf.append(float(R_tau_d) * vR)
         self.L_vel_buf.append(float(L_vel))
         self.R_vel_buf.append(float(R_vel))
 

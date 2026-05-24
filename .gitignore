@@ -1,3 +1,4 @@
 *.json
 /.venv-build-gui
 /GUI_Installer
+/GUI_RL_update/data
